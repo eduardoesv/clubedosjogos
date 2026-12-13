@@ -1,10 +1,8 @@
 import {
   ArrowRight,
-  Cloud,
   Crown,
   Dices,
   Gamepad2,
-  HardDrive,
   KeyRound,
   Loader2,
   LogOut,
@@ -103,26 +101,6 @@ export function HomePage({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span
-              className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${
-                isFirebaseConfigured
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-slate-700 bg-slate-800/80 text-slate-300'
-              }`}
-            >
-              {isFirebaseConfigured ? (
-                <>
-                  <Cloud className="h-3.5 w-3.5" />
-                  Online
-                </>
-              ) : (
-                <>
-                  <HardDrive className="h-3.5 w-3.5" />
-                  Modo Local
-                </>
-              )}
-            </span>
-
             {user && (
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 py-1 pl-1.5 pr-3">
