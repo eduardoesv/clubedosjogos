@@ -88,6 +88,7 @@ export function applyDrawResult(
     roundNumber: nextRoundNumber,
     gameName: winner.gameName.trim(),
     ...(winner.bannerUrl ? { bannerUrl: winner.bannerUrl } : {}),
+    ...(winner.gameMeta ? { gameMeta: winner.gameMeta } : {}),
     personName: winner.personName.trim(),
     slotId: winner.id,
     activeSlotIndex: targetActiveSlot,
@@ -100,7 +101,7 @@ export function applyDrawResult(
 
   const nextSlots: MemberSlot[] = club.slots.map((slot) => {
     if (slot.id === winner.id) {
-      const { bannerUrl: _removed, ...rest } = slot;
+      const { bannerUrl: _removed, gameMeta: _removedMeta, ...rest } = slot;
       return {
         ...rest,
         gameName: '',

@@ -1,7 +1,7 @@
 import { Calendar, Check, Loader2, Pin, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { fetchGameBanner } from '../services/gameBanner';
-import type { ClubDocument, DrawRecord } from '../types';
+import { fetchGameDetails } from '../services/gameBanner';
+import type { ClubDocument, DrawRecord, GameMetadata } from '../types';
 import { normalizeActiveGameIds } from '../utils/raffle';
 import { GameAutocompleteInput } from './GameAutocompleteInput';
 
@@ -28,6 +28,7 @@ export function ManualGameModal({
 }: ManualGameModalProps) {
   const [gameName, setGameName] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
+  const [gameMeta, setGameMeta] = useState<GameMetadata | undefined>(undefined);
   const [personName, setPersonName] = useState('');
   const [startDate, setStartDate] = useState(getTodayDateInputValue);
   const [saving, setSaving] = useState(false);
@@ -47,9 +48,13 @@ export function ManualGameModal({
 
     setSaving(true);
     try {
-      const finalBanner = bannerUrl
-        ? bannerUrl
-        : await fetchGameBanner(gameTrim);
+      let finalBanner = bannerUrl;
+      let finalMeta = gameMeta;
+      if (!finalBanner || !finalMeta) {
+        const fetched = await fetchGameDetails(gameTrim);
+        if (!finalBanner && fetched.bannerUrl) finalBanner = fetched.bannerUrl;
+        if (!finalMeta && fetched.meta) finalMeta = fetched.meta;
+      }
 
       const nextRoundNumber =
         club.history.length > 0
@@ -68,6 +73,7 @@ export function ManualGameModal({
         roundNumber: nextRoundNumber,
         gameName: gameTrim,
         ...(finalBanner ? { bannerUrl: finalBanner } : {}),
+        ...(finalMeta ? { gameMeta: finalMeta } : {}),
         personName: personTrim,
         slotId: 'manual',
         activeSlotIndex: targetSlot,
@@ -136,13 +142,14 @@ export function ManualGameModal({
               selectedBannerUrl={bannerUrl}
               placeholder="Digite o jogo e escolha da lista..."
               inputClassName="rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-indigo-400"
-              onChange={(name, banner) => {
+              onChange={(name, banner, meta) => {
                 setGameName(name);
                 if (banner !== undefined) {
                   setBannerUrl(banner);
                 } else {
                   setBannerUrl('');
                 }
+                setGameMeta(meta);
               }}
             />
           </div>

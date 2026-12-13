@@ -29,10 +29,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { deleteClub, saveClub } from '../services/clubs';
-import { fetchGameBanner } from '../services/gameBanner';
+import { fetchGameDetails } from '../services/gameBanner';
 import type {
   ClubDocument,
   DrawRecord,
+  GameMetadata,
   GameReview,
   MemberSlot,
   UserProfile,
@@ -58,6 +59,7 @@ import { DrawModal } from './DrawModal';
 import { GameAutocompleteInput } from './GameAutocompleteInput';
 import { InviteModal } from './InviteModal';
 import { ManualGameModal } from './ManualGameModal';
+import { ActiveGameMeta, PlatformIcons } from './PlatformIcons';
 import { ReviewModal } from './ReviewModal';
 
 const VIEW_MODE_STORAGE_KEY = 'clube_dos_jogos_slots_view';
@@ -94,6 +96,9 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
   const [newPerson, setNewPerson] = useState('');
   const [newGame, setNewGame] = useState('');
   const [newGameBanner, setNewGameBanner] = useState('');
+  const [newGameMeta, setNewGameMeta] = useState<GameMetadata | undefined>(
+    undefined
+  );
   const [isAdding, setIsAdding] = useState(false);
 
   // Inline edit state
@@ -102,14 +107,21 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
   const [editGame, setEditGame] = useState('');
   const [editWeight, setEditWeight] = useState('');
   const [editBannerUrl, setEditBannerUrl] = useState('');
+  const [editGameMeta, setEditGameMeta] = useState<GameMetadata | undefined>(
+    undefined
+  );
   const [fetchingEditBanner, setFetchingEditBanner] = useState(false);
 
   // Quick fill empty slot state
   const [fillingSlotId, setFillingSlotId] = useState<string | null>(null);
   const [quickGameName, setQuickGameName] = useState('');
   const [quickGameBanner, setQuickGameBanner] = useState('');
+  const [quickGameMeta, setQuickGameMeta] = useState<GameMetadata | undefined>(
+    undefined
+  );
   const [isQuickFilling, setIsQuickFilling] = useState(false);
 
+  const backfilledMetaKeysRef = useRef<Set<string>>(new Set());
   const clubRef = useRef(club);
   clubRef.current = club;
 
@@ -128,6 +140,92 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
       document.title = 'Clube dos Jogos — Zere jogos em grupo';
     };
   }, [club.name]);
+
+  // Preenche metadados (plataformas, metacritic, genero) de jogos ja cadastrados sem meta (usando cache)
+  useEffect(() => {
+    if (!isAdmin) return;
+
+    const missingSlots = club.slots.filter(
+      (s) =>
+        s.gameName.trim().length > 0 &&
+        !s.gameMeta &&
+        !backfilledMetaKeysRef.current.has(`slot:${s.id}:${s.gameName.trim()}`)
+    );
+    const activeIdsSet = new Set(club.activeGameIds.filter(Boolean));
+    const missingActive = club.history.filter(
+      (h) =>
+        activeIdsSet.has(h.id) &&
+        h.gameName.trim().length > 0 &&
+        !h.gameMeta &&
+        !backfilledMetaKeysRef.current.has(`hist:${h.id}:${h.gameName.trim()}`)
+    );
+
+    if (missingSlots.length === 0 && missingActive.length === 0) return;
+
+    missingSlots.forEach((s) =>
+      backfilledMetaKeysRef.current.add(`slot:${s.id}:${s.gameName.trim()}`)
+    );
+    missingActive.forEach((h) =>
+      backfilledMetaKeysRef.current.add(`hist:${h.id}:${h.gameName.trim()}`)
+    );
+
+    let cancelled = false;
+
+    (async () => {
+      const slotUpdates = new Map<string, { bannerUrl?: string; meta: GameMetadata }>();
+      const histUpdates = new Map<string, { bannerUrl?: string; meta: GameMetadata }>();
+
+      await Promise.all([
+        ...missingSlots.map(async (s) => {
+          const details = await fetchGameDetails(s.gameName);
+          if (details.meta) {
+            slotUpdates.set(s.id, {
+              bannerUrl: details.bannerUrl ?? undefined,
+              meta: details.meta,
+            });
+          }
+        }),
+        ...missingActive.map(async (h) => {
+          const details = await fetchGameDetails(h.gameName);
+          if (details.meta) {
+            histUpdates.set(h.id, {
+              bannerUrl: details.bannerUrl ?? undefined,
+              meta: details.meta,
+            });
+          }
+        }),
+      ]);
+
+      if (cancelled || (slotUpdates.size === 0 && histUpdates.size === 0)) return;
+
+      const latest = clubRef.current;
+      await saveClub({
+        ...latest,
+        slots: latest.slots.map((s) => {
+          const upd = slotUpdates.get(s.id);
+          if (!upd || s.gameMeta) return s;
+          return {
+            ...s,
+            gameMeta: upd.meta,
+            ...(!s.bannerUrl && upd.bannerUrl ? { bannerUrl: upd.bannerUrl } : {}),
+          };
+        }),
+        history: latest.history.map((h) => {
+          const upd = histUpdates.get(h.id);
+          if (!upd || h.gameMeta) return h;
+          return {
+            ...h,
+            gameMeta: upd.meta,
+            ...(!h.bannerUrl && upd.bannerUrl ? { bannerUrl: upd.bannerUrl } : {}),
+          };
+        }),
+      }).catch(() => {});
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [club.slots, club.history, club.activeGameIds, isAdmin]);
 
   const persistClub = async (next: ClubDocument) => {
     try {
@@ -236,17 +334,20 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
 
     setIsAdding(true);
     try {
-      const bannerUrl = newGameBanner
-        ? newGameBanner
-        : gameTrim
-          ? await fetchGameBanner(gameTrim)
-          : null;
+      let bannerUrl: string | null = newGameBanner || null;
+      let gameMeta = newGameMeta;
+      if (gameTrim && (!bannerUrl || !gameMeta)) {
+        const details = await fetchGameDetails(gameTrim);
+        if (!bannerUrl && details.bannerUrl) bannerUrl = details.bannerUrl;
+        if (!gameMeta && details.meta) gameMeta = details.meta;
+      }
       const latest = clubRef.current;
       const slot: MemberSlot = {
         id: crypto.randomUUID(),
         personName: personTrim,
         gameName: gameTrim,
         ...(bannerUrl ? { bannerUrl } : {}),
+        ...(gameMeta ? { gameMeta } : {}),
         weight: 1,
         createdAt: Date.now(),
       };
@@ -258,6 +359,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
       setNewPerson('');
       setNewGame('');
       setNewGameBanner('');
+      setNewGameMeta(undefined);
     } finally {
       setIsAdding(false);
     }
@@ -270,18 +372,21 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
     setEditGame(slot.gameName);
     setEditWeight(String(slot.weight));
     setEditBannerUrl(slot.bannerUrl ?? '');
+    setEditGameMeta(slot.gameMeta);
   };
 
   const handleRefreshEditBanner = async () => {
     const trimmed = editGame.trim();
     if (!trimmed) {
       setEditBannerUrl('');
+      setEditGameMeta(undefined);
       return;
     }
     setFetchingEditBanner(true);
     try {
-      const url = await fetchGameBanner(trimmed);
-      setEditBannerUrl(url ?? '');
+      const details = await fetchGameDetails(trimmed);
+      setEditBannerUrl(details.bannerUrl ?? '');
+      if (details.meta) setEditGameMeta(details.meta);
     } finally {
       setFetchingEditBanner(false);
     }
@@ -300,16 +405,24 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
         : 1;
 
     let finalBanner = editBannerUrl.trim();
+    let finalMeta = editGameMeta;
     const gameChanged = gameTrim !== slot.gameName.trim();
 
     if (!gameTrim) {
       finalBanner = '';
-    } else if (gameChanged && finalBanner === (slot.bannerUrl ?? '')) {
-      const fetched = await fetchGameBanner(gameTrim);
-      finalBanner = fetched ?? '';
-    } else if (!finalBanner) {
-      const fetched = await fetchGameBanner(gameTrim);
-      finalBanner = fetched ?? '';
+      finalMeta = undefined;
+    } else if (
+      (gameChanged && finalBanner === (slot.bannerUrl ?? '')) ||
+      !finalBanner ||
+      !finalMeta
+    ) {
+      const details = await fetchGameDetails(gameTrim);
+      if (gameChanged || !finalBanner) {
+        finalBanner = details.bannerUrl ?? finalBanner;
+      }
+      if (gameChanged || !finalMeta) {
+        finalMeta = details.meta ?? finalMeta;
+      }
     }
 
     const latest = clubRef.current;
@@ -317,13 +430,14 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
       ...latest,
       slots: latest.slots.map((s) => {
         if (s.id !== slot.id) return s;
-        const { bannerUrl: _old, ...rest } = s;
+        const { bannerUrl: _old, gameMeta: _oldMeta, ...rest } = s;
         return {
           ...rest,
           personName: personTrim,
           gameName: gameTrim,
           weight: safeWeight,
           ...(finalBanner ? { bannerUrl: finalBanner } : {}),
+          ...(finalMeta ? { gameMeta: finalMeta } : {}),
         };
       }),
     });
@@ -338,26 +452,32 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
 
     setIsQuickFilling(true);
     try {
-      const bannerUrl = quickGameBanner
-        ? quickGameBanner
-        : await fetchGameBanner(trimmed);
+      let bannerUrl: string | null = quickGameBanner || null;
+      let gameMeta = quickGameMeta;
+      if (!bannerUrl || !gameMeta) {
+        const details = await fetchGameDetails(trimmed);
+        if (!bannerUrl && details.bannerUrl) bannerUrl = details.bannerUrl;
+        if (!gameMeta && details.meta) gameMeta = details.meta;
+      }
       const latest = clubRef.current;
 
       await persistClub({
         ...latest,
         slots: latest.slots.map((s) => {
           if (s.id !== slotId) return s;
-          const { bannerUrl: _old, ...rest } = s;
+          const { bannerUrl: _old, gameMeta: _oldMeta, ...rest } = s;
           return {
             ...rest,
             gameName: trimmed,
             ...(bannerUrl ? { bannerUrl } : {}),
+            ...(gameMeta ? { gameMeta } : {}),
           };
         }),
       });
       setFillingSlotId(null);
       setQuickGameName('');
       setQuickGameBanner('');
+      setQuickGameMeta(undefined);
     } finally {
       setIsQuickFilling(false);
     }
@@ -437,7 +557,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
     <div className="min-h-screen pb-16">
       {/* Top Club Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#090e1a]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -509,7 +629,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6">
+      <main className="mx-auto max-w-[1440px] space-y-6 px-4 pt-6 sm:px-6">
         {syncError && (
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
             {syncError}
@@ -733,6 +853,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                       <div className="font-mono-code mt-1.5 text-[11px] text-slate-400">
                         {formatDateBR(record.drawnAt)} → {expiresAt}
                       </div>
+                      <ActiveGameMeta meta={record.gameMeta} />
                     </div>
 
                     {isAdmin && (
@@ -764,10 +885,10 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
           </div>
         </section>
 
-        {/* Main Content: Lista de Participantes e Jogos (8 cols) + Histórico (4 cols) */}
+        {/* Main Content: Lista de Participantes e Jogos (9 cols) + Histórico (3 cols) */}
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left Column: Lista de Participantes e Jogos */}
-          <section className="space-y-4 lg:col-span-8">
+          <section className="space-y-4 lg:col-span-9">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Gamepad2 className="h-5 w-5 text-violet-400" />
@@ -836,13 +957,14 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                     placeholder="Digite o jogo e escolha da lista..."
                     className="sm:col-span-5"
                     inputClassName="rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-violet-400"
-                    onChange={(name, banner) => {
+                    onChange={(name, banner, meta) => {
                       setNewGame(name);
                       if (banner !== undefined) {
                         setNewGameBanner(banner);
                       } else {
                         setNewGameBanner('');
                       }
+                      setNewGameMeta(meta);
                     }}
                   />
                   <button
@@ -878,7 +1000,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
               <div
                 className={
                   slotsViewMode === 'grid'
-                    ? 'grid gap-3 sm:grid-cols-2'
+                    ? 'grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4'
                     : 'space-y-3'
                 }
               >
@@ -896,7 +1018,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                       key={slot.id}
                       className={`rounded-2xl border transition ${
                         isEditing && slotsViewMode === 'grid'
-                          ? 'sm:col-span-2'
+                          ? 'col-span-full'
                           : ''
                       } ${isGrid ? 'flex flex-col overflow-hidden' : 'p-4'} ${
                         isEmpty
@@ -929,10 +1051,13 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                                 selectedBannerUrl={editBannerUrl}
                                 placeholder="Digite para buscar ou deixe em branco"
                                 inputClassName="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
-                                onChange={(name, banner) => {
+                                onChange={(name, banner, meta) => {
                                   setEditGame(name);
                                   if (banner !== undefined) {
                                     setEditBannerUrl(banner);
+                                  }
+                                  if (meta !== undefined) {
+                                    setEditGameMeta(meta);
                                   }
                                 }}
                               />
@@ -1001,7 +1126,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                       ) : isGrid ? (
                         <>
                           {/* GRADE */}
-                          <div className="relative h-28 w-full overflow-hidden bg-slate-900">
+                          <div className="relative h-24 w-full overflow-hidden bg-slate-900">
                             {!isEmpty && slot.bannerUrl ? (
                               <img
                                 src={slot.bannerUrl}
@@ -1054,7 +1179,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                             </div>
                           </div>
 
-                          <div className="flex flex-1 flex-col justify-between p-3.5">
+                          <div className="flex flex-1 flex-col justify-between p-3">
                             <div>
                               <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300">
                                 {slot.personName}
@@ -1074,13 +1199,14 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                                       selectedBannerUrl={quickGameBanner}
                                       placeholder={`Buscar jogo de ${slot.personName}...`}
                                       inputClassName="rounded-lg border border-amber-400/50 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none"
-                                      onChange={(name, banner) => {
+                                      onChange={(name, banner, meta) => {
                                         setQuickGameName(name);
                                         if (banner !== undefined) {
                                           setQuickGameBanner(banner);
                                         } else {
                                           setQuickGameBanner('');
                                         }
+                                        setQuickGameMeta(meta);
                                       }}
                                     />
                                     <div className="flex gap-1.5">
@@ -1129,9 +1255,19 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                                   </div>
                                 )
                               ) : (
-                                <h3 className="mt-0.5 truncate text-sm font-bold text-white">
-                                  {slot.gameName}
-                                </h3>
+                                <>
+                                  <h3 className="mt-0.5 truncate text-sm font-bold text-white">
+                                    {slot.gameName}
+                                  </h3>
+                                  {slot.gameMeta?.platforms &&
+                                    slot.gameMeta.platforms.length > 0 && (
+                                      <PlatformIcons
+                                        platforms={slot.gameMeta.platforms}
+                                        size="xs"
+                                        className="mt-1.5"
+                                      />
+                                    )}
+                                </>
                               )}
                             </div>
 
@@ -1216,13 +1352,14 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                                         placeholder={`Buscar novo jogo de ${slot.personName}...`}
                                         className="min-w-[200px] flex-1"
                                         inputClassName="rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none"
-                                        onChange={(name, banner) => {
+                                        onChange={(name, banner, meta) => {
                                           setQuickGameName(name);
                                           if (banner !== undefined) {
                                             setQuickGameBanner(banner);
                                           } else {
                                             setQuickGameBanner('');
                                           }
+                                          setQuickGameMeta(meta);
                                         }}
                                       />
                                       <button
@@ -1269,9 +1406,18 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                                     </div>
                                   )
                                 ) : (
-                                  <h3 className="mt-1 truncate text-base font-bold text-white">
-                                    {slot.gameName}
-                                  </h3>
+                                  <div className="mt-1 flex flex-wrap items-center gap-2.5">
+                                    <h3 className="truncate text-base font-bold text-white">
+                                      {slot.gameName}
+                                    </h3>
+                                    {slot.gameMeta?.platforms &&
+                                      slot.gameMeta.platforms.length > 0 && (
+                                        <PlatformIcons
+                                          platforms={slot.gameMeta.platforms}
+                                          size="xs"
+                                        />
+                                      )}
+                                  </div>
                                 )}
                               </div>
                             </div>
@@ -1354,8 +1500,8 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
             </div>
           </section>
 
-          {/* Right Column: Histórico (4 cols) */}
-          <section className="space-y-3 lg:col-span-4">
+          {/* Right Column: Histórico (3 cols) */}
+          <section className="space-y-3 lg:col-span-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <History className="h-5 w-5 text-violet-400" />

@@ -34,6 +34,10 @@ service cloud.firestore {
       allow delete: if request.auth != null
         && request.auth.uid in resource.data.adminIds;
     }
+
+    match /gameCache/{queryId} {
+      allow read, write: if request.auth != null;
+    }
   }
 }
 ```
