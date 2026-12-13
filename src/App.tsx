@@ -18,6 +18,8 @@ import {
 } from './services/firebase';
 import type { ClubDocument, UserProfile } from './types';
 
+const LAST_CLUB_STORAGE_KEY = 'clube_dos_jogos_active_club_id';
+
 function readInitialInviteParam(): string {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -25,6 +27,34 @@ function readInitialInviteParam(): string {
     return code ? extractInviteCode(code) : '';
   } catch {
     return '';
+  }
+}
+
+function readInitialClubId(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get('clube')?.trim();
+    if (fromUrl) return fromUrl;
+    const fromSession = sessionStorage.getItem(LAST_CLUB_STORAGE_KEY)?.trim();
+    return fromSession || null;
+  } catch {
+    return null;
+  }
+}
+
+function syncClubIdToUrlAndStorage(clubId: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (clubId) {
+      url.searchParams.set('clube', clubId);
+      sessionStorage.setItem(LAST_CLUB_STORAGE_KEY, clubId);
+    } else {
+      url.searchParams.delete('clube');
+      sessionStorage.removeItem(LAST_CLUB_STORAGE_KEY);
+    }
+    window.history.replaceState({}, '', url.pathname + url.search);
+  } catch {
+    // ignore
   }
 }
 
@@ -48,7 +78,9 @@ export function App() {
   const [clubsLoading, setClubsLoading] = useState(false);
   const [clubsError, setClubsError] = useState('');
 
-  const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
+  const [selectedClubId, setSelectedClubIdState] = useState<string | null>(
+    readInitialClubId
+  );
   const [activeClub, setActiveClub] = useState<ClubDocument | null>(null);
   const [activeClubLoading, setActiveClubLoading] = useState(false);
 
@@ -57,6 +89,11 @@ export function App() {
     readInitialInviteParam
   );
 
+  const selectClub = (clubId: string | null) => {
+    setSelectedClubIdState(clubId);
+    syncClubIdToUrlAndStorage(clubId);
+  };
+
   // 1. Auth listener
   useEffect(() => {
     const unsub = subscribeAuth((profile) => {
@@ -64,7 +101,6 @@ export function App() {
       setAuthLoading(false);
       if (!profile) {
         setClubs([]);
-        setSelectedClubId(null);
         setActiveClub(null);
       }
     });
@@ -103,12 +139,11 @@ export function App() {
         if (!cancelled) {
           setPendingInviteCode('');
           clearInviteParamFromUrl();
-          setSelectedClubId(joined.id);
+          selectClub(joined.id);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          // Mantém o código visível no campo de entrada para feedback manual
           clearInviteParamFromUrl();
         }
       });
@@ -118,9 +153,9 @@ export function App() {
     };
   }, [user, pendingInviteCode]);
 
-  // 4. Subscribe to selected club in real time
+  // 4. Subscribe to selected club in real time (only after user is authenticated)
   useEffect(() => {
-    if (!selectedClubId) {
+    if (!user || !selectedClubId) {
       setActiveClub(null);
       setActiveClubLoading(false);
       return;
@@ -130,38 +165,43 @@ export function App() {
     const unsub = subscribeClub(
       selectedClubId,
       (doc) => {
+        if (!doc || !doc.memberIds.includes(user.uid)) {
+          setActiveClub(null);
+          setActiveClubLoading(false);
+          selectClub(null);
+          return;
+        }
         setActiveClub(doc);
         setActiveClubLoading(false);
-        if (!doc) {
-          setSelectedClubId(null);
-        }
+        syncClubIdToUrlAndStorage(doc.id);
       },
       () => {
         setActiveClubLoading(false);
       }
     );
     return unsub;
-  }, [selectedClubId]);
+  }, [user, selectedClubId]);
 
   const handleSignIn = async () => {
     await signInWithGoogle();
   };
 
   const handleSignOut = async () => {
+    selectClub(null);
     await signOutUser();
   };
 
   const handleCreateClub = async (params: CreateClubParams) => {
     if (!user) return;
     const created = await createClub(user, params);
-    setSelectedClubId(created.id);
+    selectClub(created.id);
   };
 
   const handleJoinByCode = async (codeOrUrl: string) => {
     if (!user) return;
     const joined = await joinClubByInviteCode(user, codeOrUrl);
     setPendingInviteCode('');
-    setSelectedClubId(joined.id);
+    selectClub(joined.id);
   };
 
   if (user && selectedClubId) {
@@ -180,7 +220,7 @@ export function App() {
       <ClubPage
         club={activeClub}
         currentUser={user}
-        onBack={() => setSelectedClubId(null)}
+        onBack={() => selectClub(null)}
       />
     );
   }
@@ -198,7 +238,7 @@ export function App() {
         onSignOut={handleSignOut}
         onOpenCreateModal={() => setShowCreateModal(true)}
         onJoinByCode={handleJoinByCode}
-        onSelectClub={(id) => setSelectedClubId(id)}
+        onSelectClub={(id) => selectClub(id)}
       />
 
       {showCreateModal && user && (
