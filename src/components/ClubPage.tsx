@@ -899,8 +899,17 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
 
                   <div className="flex flex-1 flex-col justify-between p-4">
                     <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="min-w-0 truncate text-lg font-extrabold leading-none tracking-tight text-white">
+                      {record.gameMeta?.platforms &&
+                        record.gameMeta.platforms.length > 0 && (
+                          <PlatformIcons
+                            platforms={record.gameMeta.platforms}
+                            size="sm"
+                            className="mb-1"
+                          />
+                        )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="min-w-0 flex-1 truncate text-lg font-extrabold leading-none tracking-tight text-white">
                           {record.gameName}
                         </h3>
                         <ActiveGameTopMeta meta={record.gameMeta} />
