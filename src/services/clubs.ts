@@ -12,6 +12,7 @@ import type {
   ClubDocument,
   ClubIconId,
   ClubSchedule,
+  ClubThemeId,
   UserProfile,
   WeightStep,
 } from '../types';
@@ -67,6 +68,7 @@ function normalizeClubDoc(id: string, raw: Partial<ClubDocument>): ClubDocument 
     id,
     name: raw.name || 'Clube sem nome',
     icon: raw.icon || 'gamepad',
+    theme: raw.theme || 'violet',
     inviteCode: raw.inviteCode || generateInviteCode(),
     createdBy: raw.createdBy || '',
     createdAt: raw.createdAt || Date.now(),
@@ -201,6 +203,7 @@ export function subscribeClub(
 export interface CreateClubParams {
   name: string;
   icon: ClubIconId;
+  theme: ClubThemeId;
   schedule: ClubSchedule;
   weightStep: WeightStep;
 }
@@ -215,6 +218,7 @@ export async function createClub(
     id,
     name: params.name.trim(),
     icon: params.icon,
+    theme: params.theme,
     inviteCode: generateInviteCode(),
     createdBy: user.uid,
     createdAt: now,

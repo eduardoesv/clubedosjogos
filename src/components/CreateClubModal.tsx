@@ -2,10 +2,12 @@ import { Loader2, Sparkles, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type {
   ClubIconId,
+  ClubThemeId,
   DrawFrequencyType,
   WeightStep,
 } from '../types';
 import { CLUB_ICONS, ClubIconBadge } from '../utils/clubIcons';
+import { ThemePicker } from '../utils/clubThemes';
 import type { CreateClubParams } from '../services/clubs';
 
 interface CreateClubModalProps {
@@ -16,6 +18,7 @@ interface CreateClubModalProps {
 export function CreateClubModal({ onCreate, onClose }: CreateClubModalProps) {
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<ClubIconId>('gamepad');
+  const [theme, setTheme] = useState<ClubThemeId>('violet');
   const [frequency, setFrequency] =
     useState<DrawFrequencyType>('biweekly_15_30');
   const [customIntervalDays, setCustomIntervalDays] = useState('15');
@@ -44,6 +47,7 @@ export function CreateClubModal({ onCreate, onClose }: CreateClubModalProps) {
       await onCreate({
         name: name.trim(),
         icon,
+        theme,
         weightStep,
         schedule: {
           frequency,
@@ -134,6 +138,14 @@ export function CreateClubModal({ onCreate, onClose }: CreateClubModalProps) {
                 );
               })}
             </div>
+          </div>
+
+          {/* Esquema de Cores */}
+          <div>
+            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Esquema de Cores
+            </label>
+            <ThemePicker value={theme} onChange={setTheme} />
           </div>
 
           {/* Periodicidade e Vigência */}

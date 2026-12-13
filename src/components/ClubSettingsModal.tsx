@@ -15,10 +15,12 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
   ClubDocument,
   ClubIconId,
+  ClubThemeId,
   DrawFrequencyType,
   WeightStep,
 } from '../types';
 import { CLUB_ICONS } from '../utils/clubIcons';
+import { ThemePicker } from '../utils/clubThemes';
 import { normalizeActiveGameIds } from '../utils/raffle';
 
 interface ClubSettingsModalProps {
@@ -38,6 +40,7 @@ export function ClubSettingsModal({
 }: ClubSettingsModalProps) {
   const [name, setName] = useState(club.name);
   const [icon, setIcon] = useState<ClubIconId>(club.icon);
+  const [theme, setTheme] = useState<ClubThemeId>(club.theme ?? 'violet');
   const [frequency, setFrequency] = useState<DrawFrequencyType>(
     club.settings.schedule.frequency
   );
@@ -102,6 +105,7 @@ export function ClubSettingsModal({
         ...club,
         name: name.trim(),
         icon,
+        theme,
         adminIds,
         activeGameIds: normalizeActiveGameIds(
           club.activeGameIds,
@@ -266,6 +270,14 @@ export function ClubSettingsModal({
                 );
               })}
             </div>
+          </div>
+
+          {/* Esquema de Cores */}
+          <div>
+            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Esquema de Cores do Clube
+            </label>
+            <ThemePicker value={theme} onChange={setTheme} />
           </div>
 
           {/* Periodicidade & Vigência */}

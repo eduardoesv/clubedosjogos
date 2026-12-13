@@ -1,5 +1,13 @@
 export type WeightStep = 0.5 | 1;
 
+export type ClubThemeId =
+  | 'violet'
+  | 'ministerio'
+  | 'emerald'
+  | 'crimson'
+  | 'cyber'
+  | 'sunset';
+
 export type ClubIconId =
   | 'gamepad'
   | 'trophy'
@@ -114,6 +122,7 @@ export interface ClubDocument {
   id: string;
   name: string;
   icon: ClubIconId;
+  theme?: ClubThemeId;
   inviteCode: string;
   createdBy: string;
   createdAt: number;

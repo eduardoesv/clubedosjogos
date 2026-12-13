@@ -39,6 +39,7 @@ import type {
   UserProfile,
 } from '../types';
 import { ClubIconBadge } from '../utils/clubIcons';
+import { getClubTheme } from '../utils/clubThemes';
 import {
   formatDateBR,
   formatExpirationDateBR,
@@ -77,6 +78,7 @@ interface ClubPageProps {
 
 export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
   const isAdmin = club.adminIds.includes(currentUser.uid);
+  const theme = getClubTheme(club.theme);
   const [syncError, setSyncError] = useState('');
 
   const [slotsViewMode, setSlotsViewMode] = useState<'list' | 'grid'>(() => {
@@ -601,9 +603,11 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
   };
 
   return (
-    <div className="min-h-screen pb-16">
+    <div className="min-h-screen pb-16" style={theme.pageBgStyle}>
       {/* Top Club Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#090e1a]/85 backdrop-blur-md">
+      <header
+        className={`sticky top-0 z-30 border-b ${theme.headerBorder} bg-[#090e1a]/85 backdrop-blur-md`}
+      >
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -632,7 +636,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
             <button
               type="button"
               onClick={() => setShowInviteModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/35 bg-violet-500/15 px-3 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${theme.accentOutlineButton}`}
             >
               <Share2 className="h-3.5 w-3.5" />
               <span>Convidar</span>
@@ -642,9 +646,9 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-violet-400/40 hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-white/30 hover:text-white"
               >
-                <Settings className="h-4 w-4 text-violet-300" />
+                <Settings className={`h-4 w-4 ${theme.accentIcon}`} />
                 <span className="hidden sm:inline">Configurações</span>
               </button>
             )}
@@ -684,10 +688,14 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
         )}
 
         {/* Hero: Jogos em Andamento */}
-        <section className="relative rounded-2xl border border-violet-500/25 bg-gradient-to-br from-[#121c33] via-[#0e1629] to-[#0b1120] p-5 sm:p-6">
+        <section
+          className={`relative rounded-2xl border ${theme.heroBorder} bg-gradient-to-br ${theme.heroBg} p-5 sm:p-6`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-violet-200">
-              <Trophy className="h-3.5 w-3.5 text-amber-400" />
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${theme.pillBadge}`}
+            >
+              <Trophy className="h-3.5 w-3.5" />
               Jogos em Andamento • {simultaneousCount}{' '}
               {simultaneousCount === 1 ? 'Jogo' : 'Jogos'}
             </span>
@@ -751,7 +759,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
             </div>
 
             <span className="font-mono-code inline-flex items-center gap-1.5 text-xs text-slate-400">
-              <Clock className="h-3.5 w-3.5 text-violet-300" />
+              <Clock className={`h-3.5 w-3.5 ${theme.accentIcon}`} />
               Próximo sorteio: {nextDrawDateLabel}
             </span>
           </div>
@@ -768,14 +776,14 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
             {activeRecords.map((record, slotIndex) => {
               const accentClass =
                 slotIndex === 0
-                  ? 'border-violet-400/35 bg-violet-500/[0.06]'
+                  ? theme.slotOneCard
                   : slotIndex === 1
                     ? 'border-emerald-500/30 bg-emerald-500/[0.05]'
                     : 'border-amber-400/30 bg-amber-500/[0.05]';
 
               const badgeClass =
                 slotIndex === 0
-                  ? 'bg-violet-500/90 text-white'
+                  ? theme.slotOneBadge
                   : slotIndex === 1
                     ? 'bg-emerald-500/90 text-slate-950'
                     : 'bg-amber-500/90 text-slate-950';
@@ -948,7 +956,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
           <section className="space-y-4 lg:col-span-9">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Gamepad2 className="h-5 w-5 text-violet-400" />
+                <Gamepad2 className={`h-5 w-5 ${theme.accentIcon}`} />
                 <h2 className="text-lg font-bold text-white">
                   Lista de Participantes e Jogos ({club.slots.length})
                 </h2>
@@ -965,7 +973,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                     title="Visualização em lista"
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                       slotsViewMode === 'list'
-                        ? 'bg-violet-500 text-white'
+                        ? theme.viewToggleActive
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -978,7 +986,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                     title="Visualização em grade"
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                       slotsViewMode === 'grid'
-                        ? 'bg-violet-500 text-white'
+                        ? theme.viewToggleActive
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -993,10 +1001,12 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
             {isAdmin && (
               <form
                 onSubmit={handleAddSlot}
-                className="rounded-2xl border border-violet-500/20 bg-[#10182b] p-4"
+                className={`rounded-2xl border ${theme.accentBorder} bg-[#10182b] p-4`}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
+                  <div
+                    className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wider ${theme.accentText}`}
+                  >
                     <UserPlus className="h-3.5 w-3.5" />
                     Adicionar Participante & Jogo
                   </div>
@@ -1022,8 +1032,8 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                           }}
                           className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-3 text-xs font-semibold transition ${
                             selected
-                              ? 'border-violet-400 bg-violet-500/25 text-white ring-1 ring-violet-400/50'
-                              : 'border-slate-700 bg-slate-900/80 text-slate-300 hover:border-violet-400/50 hover:text-white'
+                              ? theme.memberChipActive
+                              : 'border-slate-700 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
                           }`}
                         >
                           {member.photoURL ? (
@@ -1087,7 +1097,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                   <button
                     type="submit"
                     disabled={isAdding}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-400 disabled:opacity-60 sm:col-span-3"
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:opacity-60 sm:col-span-3 ${theme.accentButton}`}
                   >
                     {isAdding ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -1306,7 +1316,9 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                                     className="h-4 w-4 rounded-full object-cover ring-1 ring-white/15"
                                   />
                                 )}
-                                <span className="truncate text-[11px] font-bold uppercase tracking-wider text-violet-300">
+                                <span
+                                  className={`truncate text-[11px] font-bold uppercase tracking-wider ${theme.accentText}`}
+                                >
                                   {slot.personName}
                                 </span>
                               </div>
@@ -1410,7 +1422,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                               {eligible && (
                                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
                                   <div
-                                    className="h-full rounded-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-500"
+                                    className={`h-full rounded-full bg-gradient-to-r ${theme.progressBar} transition-all duration-500`}
                                     style={{ width: `${Math.max(chance, 2)}%` }}
                                   />
                                 </div>
@@ -1449,7 +1461,9 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                                       className="h-5 w-5 rounded-full object-cover ring-1 ring-white/15"
                                     />
                                   )}
-                                  <span className="text-xs font-bold uppercase tracking-wider text-violet-300">
+                                  <span
+                                    className={`text-xs font-bold uppercase tracking-wider ${theme.accentText}`}
+                                  >
                                     {slot.personName}
                                   </span>
 
@@ -1594,7 +1608,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                           {eligible && (
                             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
                               <div
-                                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-500"
+                                className={`h-full rounded-full bg-gradient-to-r ${theme.progressBar} transition-all duration-500`}
                                 style={{ width: `${Math.max(chance, 2)}%` }}
                               />
                             </div>
@@ -1609,7 +1623,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
 
             {/* Compact Rules Legend */}
             <div className="flex items-start gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/40 p-4 text-xs text-slate-400">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
+              <Info className={`mt-0.5 h-4 w-4 shrink-0 ${theme.accentIcon}`} />
               <div className="space-y-1">
                 <p className="font-semibold text-slate-200">
                   Como funcionam os pesos
@@ -1637,7 +1651,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
           <section className="space-y-3 lg:col-span-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <History className="h-5 w-5 text-violet-400" />
+                <History className={`h-5 w-5 ${theme.accentIcon}`} />
                 <h2 className="text-base font-bold text-white">
                   Histórico ({club.history.length})
                 </h2>
@@ -1666,7 +1680,9 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="font-mono-code shrink-0 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-bold text-violet-300 ring-1 ring-violet-500/25">
+                          <span
+                            className={`font-mono-code shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ${theme.roundBadge}`}
+                          >
                             Rodada #{String(item.roundNumber).padStart(2, '0')}
                           </span>
                           {activeIdx !== undefined && (
