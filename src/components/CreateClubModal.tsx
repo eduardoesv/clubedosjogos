@@ -7,7 +7,7 @@ import type {
   WeightStep,
 } from '../types';
 import { CLUB_ICONS, ClubIconBadge } from '../utils/clubIcons';
-import { ThemePicker } from '../utils/clubThemes';
+import { getClubTheme, ThemePicker } from '../utils/clubThemes';
 import type { CreateClubParams } from '../services/clubs';
 
 interface CreateClubModalProps {
@@ -19,6 +19,7 @@ export function CreateClubModal({ onCreate, onClose }: CreateClubModalProps) {
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<ClubIconId>('gamepad');
   const [theme, setTheme] = useState<ClubThemeId>('violet');
+  const activeTheme = getClubTheme(theme);
   const [frequency, setFrequency] =
     useState<DrawFrequencyType>('biweekly_15_30');
   const [customIntervalDays, setCustomIntervalDays] = useState('15');
@@ -68,7 +69,9 @@ export function CreateClubModal({ onCreate, onClose }: CreateClubModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-violet-500/30 bg-[#10182b] p-6 shadow-2xl">
+      <div
+        className={`max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border ${activeTheme.modalBorder} bg-[#10182b] p-6 shadow-2xl`}
+      >
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <ClubIconBadge icon={icon} size="md" />
@@ -260,7 +263,7 @@ export function CreateClubModal({ onCreate, onClose }: CreateClubModalProps) {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-indigo-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-500/20 transition hover:from-violet-400 hover:to-indigo-400 disabled:opacity-60"
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold shadow-lg transition disabled:opacity-60 ${activeTheme.accentButton}`}
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

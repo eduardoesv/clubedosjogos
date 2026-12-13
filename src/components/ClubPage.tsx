@@ -817,7 +817,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                           type="button"
                           disabled={eligibleSlots.length === 0}
                           onClick={() => openDrawModalFor(slotIndex)}
-                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 px-3.5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/15 transition hover:from-amber-400 hover:to-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                          className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-extrabold shadow-lg transition disabled:cursor-not-allowed disabled:opacity-40 ${theme.accentButton}`}
                         >
                           <Dices className="h-4 w-4" />
                           Sortear Vaga {slotIndex + 1}
@@ -826,7 +826,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                           type="button"
                           onClick={() => setManualTargetSlot(slotIndex)}
                           title="Definir jogo manualmente sem sortear"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-3 py-2.5 text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${theme.accentOutlineButton}`}
                         >
                           <Pin className="h-3.5 w-3.5" />
                           Manual
@@ -927,7 +927,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                           type="button"
                           disabled={eligibleSlots.length === 0}
                           onClick={() => openDrawModalFor(slotIndex)}
-                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-md shadow-amber-500/15 transition hover:from-amber-400 hover:to-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                          className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold shadow-md transition disabled:cursor-not-allowed disabled:opacity-40 ${theme.accentButton}`}
                         >
                           <Dices className="h-4 w-4" />
                           Sortear Vaga {slotIndex + 1}
@@ -936,7 +936,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                           type="button"
                           onClick={() => setManualTargetSlot(slotIndex)}
                           title="Definir jogo manualmente sem sortear"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-3 py-2 text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${theme.accentOutlineButton}`}
                         >
                           <Pin className="h-3.5 w-3.5" />
                           Manual
@@ -1243,7 +1243,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                             <button
                               type="button"
                               onClick={() => handleSaveSlotEdit(slot)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-violet-500 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-violet-400"
+                              className={`inline-flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${theme.accentButton}`}
                             >
                               <Check className="h-3.5 w-3.5" />
                               Salvar
@@ -1738,7 +1738,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                         <button
                           type="button"
                           onClick={() => setReviewRecordId(item.id)}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/20"
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${theme.accentOutlineButton}`}
                         >
                           <MessageSquareText className="h-3.5 w-3.5" />
                           <span>
@@ -1833,6 +1833,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
       {activeReviewRecord && (
         <ReviewModal
           record={activeReviewRecord}
+          clubThemeId={club.theme}
           defaultDurationDays={defaultDurationDays}
           currentUser={currentUser}
           participantNames={participantNames}

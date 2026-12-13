@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClubDocument, DrawRecord, MemberSlot } from '../types';
+import { getClubTheme } from '../utils/clubThemes';
 import {
   applyDrawResult,
   formatDateBR,
@@ -34,6 +35,7 @@ export function DrawModal({
   onCommitDraw,
   onClose,
 }: DrawModalProps) {
+  const theme = getClubTheme(club.theme);
   const eligible = getEligibleSlots(club.slots);
   const emptyActiveCount = club.slots.filter(
     (s) => s.gameName.trim().length === 0 && s.weight > 0
@@ -126,11 +128,15 @@ export function DrawModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-violet-500/30 bg-[#10182b] p-6 shadow-2xl">
+      <div
+        className={`max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border ${theme.modalBorder} bg-[#10182b] p-6 shadow-2xl`}
+      >
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30">
+            <div
+              className={`flex h-11 w-11 items-center justify-center rounded-xl ring-1 ${theme.iconBox}`}
+            >
               {phase === 'result' ? (
                 <Award className="h-5 w-5" />
               ) : (
@@ -172,7 +178,9 @@ export function DrawModal({
           <div className="mt-5 space-y-4">
             {slotCount > 1 && (
               <div>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
+                <div
+                  className={`mb-2 text-xs font-semibold uppercase tracking-wider ${theme.accentText}`}
+                >
                   Escolha qual vaga em andamento será sorteada:
                 </div>
                 <div
@@ -189,16 +197,20 @@ export function DrawModal({
                         onClick={() => setTargetSlot(slotIdx)}
                         className={`rounded-xl border p-3 text-left transition ${
                           selected
-                            ? 'border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/40'
+                            ? theme.selectedCard
                             : 'border-slate-700 bg-slate-900/70 hover:border-slate-600'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono-code text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                          <span
+                            className={`font-mono-code text-[11px] font-bold uppercase tracking-wider ${theme.accentText}`}
+                          >
                             Vaga {slotIdx + 1}
                           </span>
                           {selected && (
-                            <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${theme.slotOneBadge}`}
+                            >
                               Ativa
                             </span>
                           )}
@@ -305,7 +317,7 @@ export function DrawModal({
                 type="button"
                 disabled={targetSlot === null || eligible.length === 0}
                 onClick={handleStartDraw}
-                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold shadow-lg transition disabled:cursor-not-allowed disabled:opacity-40 ${theme.accentButton}`}
               >
                 <Sparkles className="h-4 w-4" />
                 Sortear Agora
@@ -398,7 +410,7 @@ export function DrawModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-400"
+                className={`rounded-xl px-6 py-2.5 text-sm font-bold transition ${theme.accentButton}`}
               >
                 Concluir
               </button>

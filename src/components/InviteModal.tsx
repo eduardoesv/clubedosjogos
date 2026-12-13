@@ -2,6 +2,7 @@ import { Check, Copy, Link2, RefreshCw, Share2, X } from 'lucide-react';
 import { useState } from 'react';
 import { buildInviteUrl, generateInviteCode } from '../services/clubs';
 import type { ClubDocument } from '../types';
+import { getClubTheme } from '../utils/clubThemes';
 
 interface InviteModalProps {
   club: ClubDocument;
@@ -16,6 +17,7 @@ export function InviteModal({
   onRegenerateCode,
   onClose,
 }: InviteModalProps) {
+  const theme = getClubTheme(club.theme);
   const [copiedField, setCopiedField] = useState<'link' | 'code' | null>(null);
   const [regenerating, setRegenerating] = useState(false);
 
@@ -48,10 +50,14 @@ export function InviteModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-violet-500/30 bg-[#10182b] p-6 shadow-2xl">
+      <div
+        className={`w-full max-w-md rounded-2xl border ${theme.modalBorder} bg-[#10182b] p-6 shadow-2xl`}
+      >
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300 ring-1 ring-violet-400/30">
+            <div
+              className={`flex h-11 w-11 items-center justify-center rounded-xl ring-1 ${theme.iconBox}`}
+            >
               <Share2 className="h-5 w-5" />
             </div>
             <div>
@@ -80,7 +86,9 @@ export function InviteModal({
               Código de Convite
             </label>
             <div className="flex items-center gap-2">
-              <div className="font-mono-code flex-1 rounded-xl border border-slate-700 bg-slate-950/90 px-4 py-3 text-center text-xl font-extrabold tracking-[0.25em] text-amber-300">
+              <div
+                className={`font-mono-code flex-1 rounded-xl border border-slate-700 bg-slate-950/90 px-4 py-3 text-center text-xl font-extrabold tracking-[0.25em] ${theme.accentText}`}
+              >
                 {club.inviteCode}
               </div>
               <button
@@ -119,7 +127,7 @@ export function InviteModal({
               <button
                 type="button"
                 onClick={() => copyText(inviteUrl, 'link')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-violet-400"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${theme.accentButton}`}
               >
                 {copiedField === 'link' ? (
                   <>

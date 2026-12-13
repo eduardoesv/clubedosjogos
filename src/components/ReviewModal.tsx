@@ -11,7 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import type { DrawRecord, GameReview, UserProfile } from '../types';
+import type {
+  ClubThemeId,
+  DrawRecord,
+  GameReview,
+  UserProfile,
+} from '../types';
+import { getClubTheme } from '../utils/clubThemes';
 import {
   formatDateBR,
   formatExpirationDateBR,
@@ -23,6 +29,7 @@ import {
 
 interface ReviewModalProps {
   record: DrawRecord;
+  clubThemeId?: ClubThemeId;
   defaultDurationDays: number;
   currentUser: UserProfile;
   participantNames: string[];
@@ -34,6 +41,7 @@ interface ReviewModalProps {
 
 export function ReviewModal({
   record,
+  clubThemeId,
   defaultDurationDays,
   currentUser,
   participantNames,
@@ -42,6 +50,7 @@ export function ReviewModal({
   onDeleteReview,
   onClose,
 }: ReviewModalProps) {
+  const theme = getClubTheme(clubThemeId);
   const reviews = record.reviews ?? [];
   const stats = getReviewStats(reviews);
   const durationDays = record.durationDays ?? defaultDurationDays;
@@ -124,7 +133,9 @@ export function ReviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-violet-500/30 bg-[#10182b] shadow-2xl">
+      <div
+        className={`flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border ${theme.modalBorder} bg-[#10182b] shadow-2xl`}
+      >
         {/* Top Banner & Game Info */}
         <div className="relative shrink-0 overflow-hidden border-b border-slate-800 bg-slate-950">
           {record.bannerUrl ? (
@@ -153,7 +164,9 @@ export function ReviewModal({
 
           <div className="relative -mt-12 px-6 pb-5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono-code rounded-md bg-violet-500/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+              <span
+                className={`font-mono-code rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${theme.slotOneBadge}`}
+              >
                 Rodada #{String(record.roundNumber).padStart(2, '0')}
               </span>
               {record.isManual && (
@@ -243,7 +256,7 @@ export function ReviewModal({
               <button
                 type="button"
                 onClick={() => setShowForm(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-amber-400"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${theme.accentButton}`}
               >
                 <MessageSquarePlus className="h-4 w-4" />
                 Adicionar Review
@@ -254,7 +267,7 @@ export function ReviewModal({
           {showForm && (
             <form
               onSubmit={handleSubmit}
-              className="space-y-3.5 rounded-2xl border border-amber-500/30 bg-slate-900/75 p-4"
+              className={`space-y-3.5 rounded-2xl border ${theme.accentBorder} bg-slate-900/75 p-4`}
             >
               <div className="grid gap-3 sm:grid-cols-12">
                 <div className="sm:col-span-6">
@@ -316,7 +329,7 @@ export function ReviewModal({
                       onClick={() => setAuthorName(name)}
                       className={`rounded-lg border px-2 py-0.5 text-[11px] font-medium transition ${
                         authorName === name
-                          ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                          ? theme.memberChipActive
                           : 'border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-600 hover:text-slate-200'
                       }`}
                     >
@@ -360,7 +373,7 @@ export function ReviewModal({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60"
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition disabled:opacity-60 ${theme.accentButton}`}
                 >
                   {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   {saving ? 'Salvando...' : 'Salvar Review'}

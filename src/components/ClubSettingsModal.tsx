@@ -20,7 +20,7 @@ import type {
   WeightStep,
 } from '../types';
 import { CLUB_ICONS } from '../utils/clubIcons';
-import { ThemePicker } from '../utils/clubThemes';
+import { getClubTheme, ThemePicker } from '../utils/clubThemes';
 import { normalizeActiveGameIds } from '../utils/raffle';
 
 interface ClubSettingsModalProps {
@@ -41,6 +41,7 @@ export function ClubSettingsModal({
   const [name, setName] = useState(club.name);
   const [icon, setIcon] = useState<ClubIconId>(club.icon);
   const [theme, setTheme] = useState<ClubThemeId>(club.theme ?? 'violet');
+  const activeTheme = getClubTheme(theme);
   const [frequency, setFrequency] = useState<DrawFrequencyType>(
     club.settings.schedule.frequency
   );
@@ -198,10 +199,14 @@ export function ClubSettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-violet-500/30 bg-[#10182b] p-6 shadow-2xl">
+      <div
+        className={`max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border ${activeTheme.modalBorder} bg-[#10182b] p-6 shadow-2xl`}
+      >
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300 ring-1 ring-violet-400/30">
+            <div
+              className={`flex h-11 w-11 items-center justify-center rounded-xl ring-1 ${activeTheme.iconBox}`}
+            >
               <Settings className="h-5 w-5" />
             </div>
             <div>
@@ -254,7 +259,7 @@ export function ClubSettingsModal({
                     title={label}
                     className={`flex flex-col items-center gap-1 rounded-xl border p-2 transition ${
                       selected
-                        ? 'border-violet-400 bg-violet-500/20 ring-1 ring-violet-400/50'
+                        ? activeTheme.selectedCard
                         : 'border-slate-800 bg-slate-900/60 hover:border-slate-700'
                     }`}
                   >
@@ -343,7 +348,7 @@ export function ClubSettingsModal({
                     onClick={() => setSimultaneousGames(n)}
                     className={`rounded-xl border py-2 text-xs font-bold transition ${
                       simultaneousGames === n
-                        ? 'border-violet-400 bg-violet-500/20 text-white'
+                        ? activeTheme.selectedCard + ' text-white'
                         : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-white'
                     }`}
                   >
@@ -365,7 +370,7 @@ export function ClubSettingsModal({
                     onClick={() => setWeightStep(step)}
                     className={`font-mono-code rounded-xl border py-2 text-xs font-bold transition ${
                       weightStep === step
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-300'
+                        ? activeTheme.selectedCard + ' text-white'
                         : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-white'
                     }`}
                   >
@@ -379,7 +384,7 @@ export function ClubSettingsModal({
           {/* Membros e Administradores */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-              <Users className="h-4 w-4 text-violet-400" />
+              <Users className={`h-4 w-4 ${activeTheme.accentIcon}`} />
               Membros & Administradores ({membersList.length})
             </div>
             <p className="mt-1 text-[11px] text-slate-400">
@@ -446,7 +451,7 @@ export function ClubSettingsModal({
                       className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                         isMemberAdmin
                           ? 'border-slate-700 bg-slate-800 text-slate-300 hover:border-rose-500/40 hover:text-rose-300'
-                          : 'border-violet-500/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+                          : activeTheme.accentOutlineButton
                       }`}
                     >
                       {isMemberAdmin ? (
@@ -628,7 +633,7 @@ export function ClubSettingsModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-violet-400 disabled:opacity-60"
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition disabled:opacity-60 ${activeTheme.accentButton}`}
             >
               <Save className="h-4 w-4" />
               {saving ? 'Salvando...' : 'Salvar Configurações'}
