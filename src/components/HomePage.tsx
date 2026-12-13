@@ -24,6 +24,7 @@ interface HomePageProps {
   authLoading: boolean;
   clubs: ClubDocument[];
   clubsLoading: boolean;
+  clubsError?: string;
   pendingInviteCode: string;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -37,6 +38,7 @@ export function HomePage({
   authLoading,
   clubs,
   clubsLoading,
+  clubsError,
   pendingInviteCode,
   onSignIn,
   onSignOut,
@@ -343,6 +345,12 @@ export function HomePage({
 
             {/* Lista de Clubes */}
             <section className="space-y-4">
+              {clubsError && (
+                <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
+                  {clubsError}
+                </div>
+              )}
+
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold text-white">
                   Meus Clubes ({clubs.length})

@@ -46,6 +46,7 @@ export function App() {
 
   const [clubs, setClubs] = useState<ClubDocument[]>([]);
   const [clubsLoading, setClubsLoading] = useState(false);
+  const [clubsError, setClubsError] = useState('');
 
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const [activeClub, setActiveClub] = useState<ClubDocument | null>(null);
@@ -74,14 +75,19 @@ export function App() {
   useEffect(() => {
     if (!user) return;
     setClubsLoading(true);
+    setClubsError('');
     const unsub = subscribeUserClubs(
       user.uid,
       (list) => {
         setClubs(list);
         setClubsLoading(false);
+        setClubsError('');
       },
-      () => {
+      (err) => {
         setClubsLoading(false);
+        setClubsError(
+          `Erro ao conectar no Firestore: ${err.message || 'verifique se o Cloud Firestore foi criado e se as Regras foram publicadas.'}`
+        );
       }
     );
     return unsub;
@@ -186,6 +192,7 @@ export function App() {
         authLoading={authLoading}
         clubs={clubs}
         clubsLoading={clubsLoading}
+        clubsError={clubsError}
         pendingInviteCode={pendingInviteCode}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
