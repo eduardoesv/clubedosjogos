@@ -6,7 +6,11 @@ export type ClubThemeId =
   | 'emerald'
   | 'crimson'
   | 'cyber'
-  | 'sunset';
+  | 'sunset'
+  | 'ocean'
+  | 'sakura'
+  | 'lime'
+  | 'monochrome';
 
 export type ClubIconId =
   | 'gamepad'

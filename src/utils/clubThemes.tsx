@@ -200,6 +200,122 @@ export const CLUB_THEMES: ClubTheme[] = [
     memberChipActive:
       'border-orange-400 bg-orange-500/25 text-white ring-1 ring-orange-400/50',
   },
+  {
+    id: 'ocean',
+    name: 'Oceano Profundo',
+    description: 'Azul royal clássico com índigo',
+    swatches: ['#060e1c', '#3b82f6', '#818cf8'],
+    pageBgStyle: {
+      backgroundColor: '#060c18',
+      backgroundImage:
+        'radial-gradient(circle at 14% 0%, rgba(59, 130, 246, 0.16), transparent 44%), radial-gradient(circle at 86% 10%, rgba(129, 140, 248, 0.1), transparent 36%)',
+    },
+    headerBorder: 'border-blue-500/20',
+    heroBorder: 'border-blue-500/25',
+    heroBg: 'from-[#0d1c36] via-[#0a1529] to-[#07101f]',
+    pillBadge: 'border-blue-400/30 bg-blue-500/10 text-blue-300',
+    accentIcon: 'text-blue-400',
+    accentText: 'text-blue-300',
+    accentButton: 'bg-blue-500 text-white hover:bg-blue-400',
+    accentOutlineButton:
+      'border-blue-500/35 bg-blue-500/15 text-blue-200 hover:bg-blue-500/25',
+    accentBorder: 'border-blue-500/20',
+    accentFocus: 'focus:border-blue-400',
+    progressBar: 'from-blue-500 to-indigo-400',
+    roundBadge: 'bg-blue-500/15 text-blue-300 ring-blue-500/25',
+    slotOneCard: 'border-blue-400/35 bg-blue-500/[0.06]',
+    slotOneBadge: 'bg-blue-500/90 text-white',
+    viewToggleActive: 'bg-blue-500 text-white',
+    memberChipActive:
+      'border-blue-400 bg-blue-500/25 text-white ring-1 ring-blue-400/50',
+  },
+  {
+    id: 'sakura',
+    name: 'Rosa Sakura',
+    description: 'Rosa suave com lavanda cozy',
+    swatches: ['#140a14', '#f472b6', '#c084fc'],
+    pageBgStyle: {
+      backgroundColor: '#120813',
+      backgroundImage:
+        'radial-gradient(circle at 14% 0%, rgba(244, 114, 182, 0.14), transparent 42%), radial-gradient(circle at 86% 10%, rgba(192, 132, 252, 0.11), transparent 36%)',
+    },
+    headerBorder: 'border-pink-500/20',
+    heroBorder: 'border-pink-500/25',
+    heroBg: 'from-[#241126] via-[#1a0d1d] to-[#130916]',
+    pillBadge: 'border-pink-400/30 bg-pink-500/10 text-pink-300',
+    accentIcon: 'text-pink-400',
+    accentText: 'text-pink-300',
+    accentButton: 'bg-pink-500 text-white hover:bg-pink-400',
+    accentOutlineButton:
+      'border-pink-500/35 bg-pink-500/15 text-pink-200 hover:bg-pink-500/25',
+    accentBorder: 'border-pink-500/20',
+    accentFocus: 'focus:border-pink-400',
+    progressBar: 'from-pink-400 to-purple-400',
+    roundBadge: 'bg-pink-500/15 text-pink-300 ring-pink-500/25',
+    slotOneCard: 'border-pink-400/35 bg-pink-500/[0.06]',
+    slotOneBadge: 'bg-pink-400/90 text-slate-950',
+    viewToggleActive: 'bg-pink-500 text-white',
+    memberChipActive:
+      'border-pink-400 bg-pink-500/25 text-white ring-1 ring-pink-400/50',
+  },
+  {
+    id: 'lime',
+    name: 'Ácido Arcade',
+    description: 'Verde lima neon com amarelo retrô',
+    swatches: ['#0a1209', '#84cc16', '#facc15'],
+    pageBgStyle: {
+      backgroundColor: '#091008',
+      backgroundImage:
+        'radial-gradient(circle at 14% 0%, rgba(132, 204, 22, 0.14), transparent 42%), radial-gradient(circle at 86% 10%, rgba(250, 204, 21, 0.08), transparent 36%)',
+    },
+    headerBorder: 'border-lime-500/20',
+    heroBorder: 'border-lime-500/25',
+    heroBg: 'from-[#142211] via-[#0f1a0d] to-[#0a1209]',
+    pillBadge: 'border-lime-400/30 bg-lime-500/10 text-lime-300',
+    accentIcon: 'text-lime-400',
+    accentText: 'text-lime-300',
+    accentButton: 'bg-lime-400 text-slate-950 hover:bg-lime-300',
+    accentOutlineButton:
+      'border-lime-500/35 bg-lime-500/15 text-lime-200 hover:bg-lime-500/25',
+    accentBorder: 'border-lime-500/20',
+    accentFocus: 'focus:border-lime-400',
+    progressBar: 'from-lime-400 to-yellow-400',
+    roundBadge: 'bg-lime-500/15 text-lime-300 ring-lime-500/25',
+    slotOneCard: 'border-lime-400/35 bg-lime-500/[0.06]',
+    slotOneBadge: 'bg-lime-400/90 text-slate-950',
+    viewToggleActive: 'bg-lime-400 text-slate-950',
+    memberChipActive:
+      'border-lime-400 bg-lime-500/25 text-white ring-1 ring-lime-400/50',
+  },
+  {
+    id: 'monochrome',
+    name: 'Grafite Minimal',
+    description: 'Cinza escuro sóbrio com prata',
+    swatches: ['#0c0d10', '#e4e4e7', '#71717a'],
+    pageBgStyle: {
+      backgroundColor: '#0b0c0f',
+      backgroundImage:
+        'radial-gradient(circle at 15% 0%, rgba(228, 228, 231, 0.08), transparent 42%), radial-gradient(circle at 85% 10%, rgba(161, 161, 170, 0.06), transparent 36%)',
+    },
+    headerBorder: 'border-zinc-700/60',
+    heroBorder: 'border-zinc-700/70',
+    heroBg: 'from-[#18191f] via-[#121318] to-[#0d0e12]',
+    pillBadge: 'border-zinc-500/40 bg-zinc-700/30 text-zinc-200',
+    accentIcon: 'text-zinc-300',
+    accentText: 'text-zinc-200',
+    accentButton: 'bg-zinc-200 text-zinc-950 hover:bg-white',
+    accentOutlineButton:
+      'border-zinc-600 bg-zinc-800/80 text-zinc-200 hover:bg-zinc-700',
+    accentBorder: 'border-zinc-700/70',
+    accentFocus: 'focus:border-zinc-400',
+    progressBar: 'from-zinc-200 to-zinc-400',
+    roundBadge: 'bg-zinc-700/50 text-zinc-200 ring-zinc-600/60',
+    slotOneCard: 'border-zinc-500/45 bg-zinc-500/[0.07]',
+    slotOneBadge: 'bg-zinc-200 text-zinc-950',
+    viewToggleActive: 'bg-zinc-200 text-zinc-950',
+    memberChipActive:
+      'border-zinc-300 bg-zinc-700/60 text-white ring-1 ring-zinc-400/50',
+  },
 ];
 
 export function getClubTheme(id?: ClubThemeId | string): ClubTheme {
