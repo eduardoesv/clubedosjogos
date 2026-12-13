@@ -54,9 +54,20 @@ export function normalizeActiveGameIds(
   return result;
 }
 
+function normalizeGameName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
 /**
  * Aplica as regras de sorteio do clube após escolher o vencedor:
- * - Vencedor: jogo sai da lista (espaço em branco) e peso vai para 0.
+ * - Vencedor: jogo sai da lista (espaço em branco) e peso vai para 0 (pausa).
+ * - Outras pessoas que também indicaram o mesmo jogo sorteado: jogo sai da lista (espaço em branco)
+ *   para escolherem outro, MAS não entram em pausa (peso segue a regra normal de quem não venceu).
  * - Quem estava em pausa (peso 0): peso pula para 1.
  * - Demais elegíveis (jogo preenchido e peso > 0): peso aumenta em +weightStep.
  * - Vaga vazia com peso > 0: mantém o peso atual.
@@ -66,12 +77,15 @@ export function applyDrawResult(
   winnerId: string,
   targetActiveSlot: number,
   drawnAtDate: Date = new Date()
-): { nextClub: ClubDocument; record: DrawRecord } {
+): { nextClub: ClubDocument; record: DrawRecord; clearedDuplicateNames: string[] } {
   const eligible = getEligibleSlots(club.slots);
   const winner = eligible.find((s) => s.id === winnerId);
   if (!winner) {
     throw new Error('Vencedor inválido ou inelegível para o sorteio.');
   }
+
+  const normalizedWinnerGame = normalizeGameName(winner.gameName);
+  const clearedDuplicateNames: string[] = [];
 
   const totalWeight = eligible.reduce((sum, s) => sum + s.weight, 0);
   const chancePercent =
@@ -109,21 +123,31 @@ export function applyDrawResult(
       };
     }
 
+    const hadSameGame =
+      slot.gameName.trim().length > 0 &&
+      normalizeGameName(slot.gameName) === normalizedWinnerGame;
+
+    let nextWeight = slot.weight;
     if (slot.weight === 0) {
+      nextWeight = 1;
+    } else if (slot.gameName.trim().length > 0 && slot.weight > 0) {
+      nextWeight = Number((slot.weight + step).toFixed(2));
+    }
+
+    if (hadSameGame) {
+      clearedDuplicateNames.push(slot.personName);
+      const { bannerUrl: _removed, gameMeta: _removedMeta, ...rest } = slot;
       return {
-        ...slot,
-        weight: 1,
+        ...rest,
+        gameName: '',
+        weight: nextWeight,
       };
     }
 
-    if (slot.gameName.trim().length > 0 && slot.weight > 0) {
-      return {
-        ...slot,
-        weight: Number((slot.weight + step).toFixed(2)),
-      };
-    }
-
-    return slot;
+    return {
+      ...slot,
+      weight: nextWeight,
+    };
   });
 
   const nextActiveGameIds = normalizeActiveGameIds(
@@ -140,7 +164,7 @@ export function applyDrawResult(
     updatedAt: Date.now(),
   };
 
-  return { nextClub, record };
+  return { nextClub, record, clearedDuplicateNames };
 }
 
 export function formatWeight(weight: number): string {
