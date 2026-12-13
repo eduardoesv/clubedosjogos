@@ -1,0 +1,1552 @@
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  Clock,
+  Crown,
+  Dices,
+  Edit3,
+  Gamepad2,
+  History,
+  Image as ImageIcon,
+  Info,
+  LayoutGrid,
+  List,
+  Loader2,
+  MessageSquareText,
+  Pin,
+  Plus,
+  RefreshCw,
+  Scale,
+  Settings,
+  Share2,
+  Sparkles,
+  Star,
+  Trash2,
+  Trophy,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { deleteClub, saveClub } from '../services/clubs';
+import { fetchGameBanner } from '../services/gameBanner';
+import type {
+  ClubDocument,
+  DrawRecord,
+  GameReview,
+  MemberSlot,
+  UserProfile,
+} from '../types';
+import { ClubIconBadge } from '../utils/clubIcons';
+import {
+  formatDateBR,
+  formatExpirationDateBR,
+  formatHours,
+  formatRating,
+  formatScheduleSummary,
+  formatWeight,
+  getDaysRemaining,
+  getEligibleSlots,
+  getNextDrawDate,
+  getReviewStats,
+  getSlotChancePercent,
+  isSlotEligible,
+  normalizeActiveGameIds,
+} from '../utils/raffle';
+import { ClubSettingsModal } from './ClubSettingsModal';
+import { DrawModal } from './DrawModal';
+import { GameAutocompleteInput } from './GameAutocompleteInput';
+import { InviteModal } from './InviteModal';
+import { ManualGameModal } from './ManualGameModal';
+import { ReviewModal } from './ReviewModal';
+
+const VIEW_MODE_STORAGE_KEY = 'clube_dos_jogos_slots_view';
+
+interface ClubPageProps {
+  club: ClubDocument;
+  currentUser: UserProfile;
+  onBack: () => void;
+}
+
+export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
+  const isAdmin = club.adminIds.includes(currentUser.uid);
+  const [syncError, setSyncError] = useState('');
+
+  const [slotsViewMode, setSlotsViewMode] = useState<'list' | 'grid'>(() => {
+    try {
+      return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'grid'
+        ? 'grid'
+        : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+
+  // Modals
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [drawTargetSlot, setDrawTargetSlot] = useState<number | null>(null);
+  const [showDrawModal, setShowDrawModal] = useState(false);
+  const [manualTargetSlot, setManualTargetSlot] = useState<number | null>(null);
+  const [reviewRecordId, setReviewRecordId] = useState<string | null>(null);
+
+  // Add participant form
+  const [newPerson, setNewPerson] = useState('');
+  const [newGame, setNewGame] = useState('');
+  const [newGameBanner, setNewGameBanner] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
+
+  // Inline edit state
+  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
+  const [editPerson, setEditPerson] = useState('');
+  const [editGame, setEditGame] = useState('');
+  const [editWeight, setEditWeight] = useState('');
+  const [editBannerUrl, setEditBannerUrl] = useState('');
+  const [fetchingEditBanner, setFetchingEditBanner] = useState(false);
+
+  // Quick fill empty slot state
+  const [fillingSlotId, setFillingSlotId] = useState<string | null>(null);
+  const [quickGameName, setQuickGameName] = useState('');
+  const [quickGameBanner, setQuickGameBanner] = useState('');
+  const [isQuickFilling, setIsQuickFilling] = useState(false);
+
+  const clubRef = useRef(club);
+  clubRef.current = club;
+
+  const handleChangeViewMode = (mode: 'list' | 'grid') => {
+    setSlotsViewMode(mode);
+    try {
+      localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    document.title = `${club.name} — Clube dos Jogos`;
+    return () => {
+      document.title = 'Clube dos Jogos — Zere jogos em grupo';
+    };
+  }, [club.name]);
+
+  const persistClub = async (next: ClubDocument) => {
+    try {
+      await saveClub(next);
+      setSyncError('');
+    } catch (err) {
+      setSyncError(
+        `Não foi possível salvar: ${(err as Error).message || 'erro desconhecido'}`
+      );
+    }
+  };
+
+  const eligibleSlots = useMemo(
+    () => getEligibleSlots(club.slots),
+    [club.slots]
+  );
+
+  const cooldownSlots = useMemo(
+    () => club.slots.filter((s) => s.weight === 0),
+    [club.slots]
+  );
+  const cooldownCount = cooldownSlots.length;
+
+  const emptySlotCount = useMemo(
+    () => club.slots.filter((s) => s.gameName.trim().length === 0).length,
+    [club.slots]
+  );
+
+  const simultaneousCount = club.settings.schedule.simultaneousGames;
+  const defaultDurationDays = club.settings.schedule.durationDays;
+
+  const activeRecords = useMemo<Array<DrawRecord | null>>(() => {
+    const byId = new Map(club.history.map((h) => [h.id, h]));
+    return Array.from({ length: simultaneousCount }, (_, idx) => {
+      const id = club.activeGameIds[idx];
+      return id ? (byId.get(id) ?? null) : null;
+    });
+  }, [club.activeGameIds, club.history, simultaneousCount]);
+
+  const activeSlotByRecordId = useMemo(() => {
+    const map = new Map<string, number>();
+    activeRecords.forEach((rec, idx) => {
+      if (rec) map.set(rec.id, idx);
+    });
+    return map;
+  }, [activeRecords]);
+
+  const activeReviewRecord = useMemo(
+    () =>
+      reviewRecordId
+        ? (club.history.find((h) => h.id === reviewRecordId) ?? null)
+        : null,
+    [reviewRecordId, club.history]
+  );
+
+  const participantNames = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...club.slots.map((s) => s.personName.trim()),
+          ...Object.values(club.members).map((m) => m.displayName.trim()),
+        ].filter(Boolean))
+      ),
+    [club.slots, club.members]
+  );
+
+  const nextDrawDateLabel = useMemo(() => {
+    const latestDrawIso = club.history[0]?.drawnAt;
+    return formatDateBR(
+      getNextDrawDate(club.settings.schedule, latestDrawIso).toISOString()
+    );
+  }, [club.settings.schedule, club.history]);
+
+  const openDrawModalFor = (slotIndex: number) => {
+    setDrawTargetSlot(slotIndex);
+    setShowDrawModal(true);
+  };
+
+  const handleClearActiveSlot = async (slotIndex: number) => {
+    if (!isAdmin) return;
+    const current = activeRecords[slotIndex];
+    if (!current) return;
+    const confirmed = window.confirm(
+      `Liberar a Vaga ${slotIndex + 1} (${current.gameName})? O registro continuará salvo no Histórico.`
+    );
+    if (!confirmed) return;
+
+    const nextIds = normalizeActiveGameIds(
+      club.activeGameIds,
+      simultaneousCount
+    );
+    nextIds[slotIndex] = null;
+
+    await persistClub({
+      ...club,
+      activeGameIds: nextIds,
+    });
+  };
+
+  const handleAddSlot = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || isAdding) return;
+    const personTrim = newPerson.trim();
+    const gameTrim = newGame.trim();
+    if (!personTrim) return;
+
+    setIsAdding(true);
+    try {
+      const bannerUrl = newGameBanner
+        ? newGameBanner
+        : gameTrim
+          ? await fetchGameBanner(gameTrim)
+          : null;
+      const latest = clubRef.current;
+      const slot: MemberSlot = {
+        id: crypto.randomUUID(),
+        personName: personTrim,
+        gameName: gameTrim,
+        ...(bannerUrl ? { bannerUrl } : {}),
+        weight: 1,
+        createdAt: Date.now(),
+      };
+
+      await persistClub({
+        ...latest,
+        slots: [...latest.slots, slot],
+      });
+      setNewPerson('');
+      setNewGame('');
+      setNewGameBanner('');
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const startEditingSlot = (slot: MemberSlot) => {
+    setFillingSlotId(null);
+    setEditingSlotId(slot.id);
+    setEditPerson(slot.personName);
+    setEditGame(slot.gameName);
+    setEditWeight(String(slot.weight));
+    setEditBannerUrl(slot.bannerUrl ?? '');
+  };
+
+  const handleRefreshEditBanner = async () => {
+    const trimmed = editGame.trim();
+    if (!trimmed) {
+      setEditBannerUrl('');
+      return;
+    }
+    setFetchingEditBanner(true);
+    try {
+      const url = await fetchGameBanner(trimmed);
+      setEditBannerUrl(url ?? '');
+    } finally {
+      setFetchingEditBanner(false);
+    }
+  };
+
+  const handleSaveSlotEdit = async (slot: MemberSlot) => {
+    if (!isAdmin) return;
+    const personTrim = editPerson.trim();
+    if (!personTrim) return;
+
+    const gameTrim = editGame.trim();
+    const parsedWeight = Number(editWeight.replace(',', '.'));
+    const safeWeight =
+      Number.isFinite(parsedWeight) && parsedWeight >= 0
+        ? Number(parsedWeight.toFixed(2))
+        : 1;
+
+    let finalBanner = editBannerUrl.trim();
+    const gameChanged = gameTrim !== slot.gameName.trim();
+
+    if (!gameTrim) {
+      finalBanner = '';
+    } else if (gameChanged && finalBanner === (slot.bannerUrl ?? '')) {
+      const fetched = await fetchGameBanner(gameTrim);
+      finalBanner = fetched ?? '';
+    } else if (!finalBanner) {
+      const fetched = await fetchGameBanner(gameTrim);
+      finalBanner = fetched ?? '';
+    }
+
+    const latest = clubRef.current;
+    await persistClub({
+      ...latest,
+      slots: latest.slots.map((s) => {
+        if (s.id !== slot.id) return s;
+        const { bannerUrl: _old, ...rest } = s;
+        return {
+          ...rest,
+          personName: personTrim,
+          gameName: gameTrim,
+          weight: safeWeight,
+          ...(finalBanner ? { bannerUrl: finalBanner } : {}),
+        };
+      }),
+    });
+    setEditingSlotId(null);
+  };
+
+  const handleQuickFillSubmit = async (e: FormEvent, slotId: string) => {
+    e.preventDefault();
+    if (!isAdmin || isQuickFilling) return;
+    const trimmed = quickGameName.trim();
+    if (!trimmed) return;
+
+    setIsQuickFilling(true);
+    try {
+      const bannerUrl = quickGameBanner
+        ? quickGameBanner
+        : await fetchGameBanner(trimmed);
+      const latest = clubRef.current;
+
+      await persistClub({
+        ...latest,
+        slots: latest.slots.map((s) => {
+          if (s.id !== slotId) return s;
+          const { bannerUrl: _old, ...rest } = s;
+          return {
+            ...rest,
+            gameName: trimmed,
+            ...(bannerUrl ? { bannerUrl } : {}),
+          };
+        }),
+      });
+      setFillingSlotId(null);
+      setQuickGameName('');
+      setQuickGameBanner('');
+    } finally {
+      setIsQuickFilling(false);
+    }
+  };
+
+  const handleDeleteSlot = async (slot: MemberSlot) => {
+    if (!isAdmin) return;
+    const confirmed = window.confirm(
+      `Remover "${slot.personName}" da lista de participantes?`
+    );
+    if (!confirmed) return;
+
+    await persistClub({
+      ...club,
+      slots: club.slots.filter((s) => s.id !== slot.id),
+    });
+  };
+
+  const handleDeleteHistoryItem = async (id: string, gameName: string) => {
+    if (!isAdmin) return;
+    const confirmed = window.confirm(
+      `Remover "${gameName}" do histórico? (Isso não altera os pesos atuais.)`
+    );
+    if (!confirmed) return;
+
+    const nextActiveIds = club.activeGameIds.map((activeId) =>
+      activeId === id ? null : activeId
+    );
+
+    await persistClub({
+      ...club,
+      history: club.history.filter((h) => h.id !== id),
+      activeGameIds: nextActiveIds,
+    });
+  };
+
+  const handleAddReview = async (recordId: string, review: GameReview) => {
+    const latest = clubRef.current;
+    await persistClub({
+      ...latest,
+      history: latest.history.map((h) =>
+        h.id === recordId
+          ? { ...h, reviews: [review, ...(h.reviews ?? [])] }
+          : h
+      ),
+    });
+  };
+
+  const handleDeleteReview = async (recordId: string, reviewId: string) => {
+    const latest = clubRef.current;
+    await persistClub({
+      ...latest,
+      history: latest.history.map((h) =>
+        h.id === recordId
+          ? {
+              ...h,
+              reviews: (h.reviews ?? []).filter((r) => r.id !== reviewId),
+            }
+          : h
+      ),
+    });
+  };
+
+  const handleRegenerateInvite = async (newCode: string) => {
+    await persistClub({
+      ...club,
+      inviteCode: newCode,
+    });
+  };
+
+  const handleDeleteClub = async () => {
+    await deleteClub(club.id);
+    onBack();
+  };
+
+  return (
+    <div className="min-h-screen pb-16">
+      {/* Top Club Header */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#090e1a]/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={onBack}
+              title="Voltar para Meus Clubes"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/90 px-2.5 py-2 text-xs font-semibold text-slate-300 transition hover:border-violet-400/40 hover:text-white"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">Clubes</span>
+            </button>
+
+            <ClubIconBadge icon={club.icon} size="md" />
+
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-extrabold tracking-tight text-white sm:text-lg">
+                {club.name}
+              </h1>
+              <p className="truncate text-[11px] font-medium text-slate-400">
+                {formatScheduleSummary(club.settings.schedule)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowInviteModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/35 bg-violet-500/15 px-3 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              <span>Convidar</span>
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-violet-400/40 hover:text-white"
+              >
+                <Settings className="h-4 w-4 text-violet-300" />
+                <span className="hidden sm:inline">Configurações</span>
+              </button>
+            )}
+
+            <div
+              title={
+                isAdmin
+                  ? `${currentUser.displayName} (Admin do clube)`
+                  : `${currentUser.displayName} (Membro)`
+              }
+              className="flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/90 py-1 pl-1.5 pr-2.5"
+            >
+              {currentUser.photoURL ? (
+                <img
+                  src={currentUser.photoURL}
+                  alt={currentUser.displayName}
+                  className="h-6 w-6 rounded-full object-cover"
+                />
+              ) : (
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-500/30 text-xs font-bold text-violet-200">
+                  {currentUser.displayName.charAt(0).toUpperCase()}
+                </div>
+              )}
+              {isAdmin && (
+                <Crown className="h-3.5 w-3.5 text-amber-400" />
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6">
+        {syncError && (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
+            {syncError}
+          </div>
+        )}
+
+        {/* Hero: Jogos em Andamento */}
+        <section className="relative rounded-2xl border border-violet-500/25 bg-gradient-to-br from-[#121c33] via-[#0e1629] to-[#0b1120] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-violet-200">
+              <Trophy className="h-3.5 w-3.5 text-amber-400" />
+              Jogos em Andamento • {simultaneousCount}{' '}
+              {simultaneousCount === 1 ? 'Jogo' : 'Jogos'}
+            </span>
+
+            {/* Métricas horizontais compactas */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1 text-slate-300">
+                <span className="font-mono-code font-bold text-emerald-400">
+                  {eligibleSlots.length}
+                </span>
+                <span className="text-[11px] text-slate-400">Elegíveis</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1 text-slate-300">
+                <span className="font-mono-code font-bold text-amber-400">
+                  {emptySlotCount}
+                </span>
+                <span className="text-[11px] text-slate-400">Em branco</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1 text-slate-300">
+                <span className="font-mono-code font-bold text-sky-400">
+                  +{club.settings.weightStep === 0.5 ? '0,5' : '1'}
+                </span>
+                <span className="text-[11px] text-slate-400">Peso/rodada</span>
+              </span>
+
+              {cooldownCount > 0 && (
+                <div className="group relative inline-flex">
+                  <span
+                    tabIndex={0}
+                    className="inline-flex cursor-help items-center gap-1 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 outline-none focus:ring-2 focus:ring-rose-400/40"
+                  >
+                    <span className="font-mono-code font-bold">
+                      {cooldownCount}
+                    </span>
+                    <span>em pausa</span>
+                  </span>
+
+                  <div
+                    role="tooltip"
+                    className="pointer-events-none invisible absolute left-1/2 top-full z-40 mt-2 w-52 -translate-x-1/2 rounded-xl border border-rose-500/30 bg-[#0d1527]/95 p-3 text-left opacity-0 shadow-2xl backdrop-blur-md transition duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+                  >
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                      Fora deste sorteio (Peso 0)
+                    </div>
+                    <ul className="mt-1.5 space-y-1">
+                      {cooldownSlots.map((slot) => (
+                        <li
+                          key={slot.id}
+                          className="flex items-center gap-1.5 text-xs font-medium text-slate-200"
+                        >
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />
+                          <span className="truncate">{slot.personName}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <span className="font-mono-code inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <Clock className="h-3.5 w-3.5 text-violet-300" />
+              Próximo sorteio: {nextDrawDateLabel}
+            </span>
+          </div>
+
+          <div
+            className={`mt-4 grid gap-4 ${
+              simultaneousCount === 1
+                ? 'grid-cols-1'
+                : simultaneousCount === 3
+                  ? 'sm:grid-cols-2 lg:grid-cols-3'
+                  : 'sm:grid-cols-2'
+            }`}
+          >
+            {activeRecords.map((record, slotIndex) => {
+              const accentClass =
+                slotIndex === 0
+                  ? 'border-violet-400/35 bg-violet-500/[0.06]'
+                  : slotIndex === 1
+                    ? 'border-emerald-500/30 bg-emerald-500/[0.05]'
+                    : 'border-amber-400/30 bg-amber-500/[0.05]';
+
+              const badgeClass =
+                slotIndex === 0
+                  ? 'bg-violet-500/90 text-white'
+                  : slotIndex === 1
+                    ? 'bg-emerald-500/90 text-slate-950'
+                    : 'bg-amber-500/90 text-slate-950';
+
+              if (!record) {
+                return (
+                  <div
+                    key={slotIndex}
+                    className="flex min-h-[240px] flex-col justify-between rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono-code rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                        Vaga {slotIndex + 1}
+                      </span>
+                      <span className="text-[11px] text-slate-500">Livre</span>
+                    </div>
+
+                    <div className="my-5 text-center">
+                      <p className="text-sm font-semibold text-slate-300">
+                        Nenhum jogo em andamento
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Sorteie um jogo para ocupar esta vaga por{' '}
+                        {defaultDurationDays} dias.
+                      </p>
+                    </div>
+
+                    {isAdmin && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={eligibleSlots.length === 0}
+                          onClick={() => openDrawModalFor(slotIndex)}
+                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 px-3.5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/15 transition hover:from-amber-400 hover:to-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Dices className="h-4 w-4" />
+                          Sortear Vaga {slotIndex + 1}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setManualTargetSlot(slotIndex)}
+                          title="Definir jogo manualmente sem sortear"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-3 py-2.5 text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+                        >
+                          <Pin className="h-3.5 w-3.5" />
+                          Manual
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              const duration = record.durationDays ?? defaultDurationDays;
+              const daysLeft = getDaysRemaining(record.drawnAt, duration);
+              const expiresAt = formatExpirationDateBR(record.drawnAt, duration);
+
+              return (
+                <div
+                  key={slotIndex}
+                  className={`flex flex-col overflow-hidden rounded-xl border ${accentClass}`}
+                >
+                  <div className="relative h-40 w-full overflow-hidden bg-slate-900 sm:h-48">
+                    {record.bannerUrl ? (
+                      <img
+                        src={record.bannerUrl}
+                        alt={record.gameName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 text-slate-600">
+                        <Gamepad2 className="h-9 w-9" />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0e1629] via-[#0e1629]/25 to-transparent" />
+
+                    <div className="absolute inset-x-3 top-2.5 flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`font-mono-code rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm ${badgeClass}`}
+                        >
+                          Vaga {slotIndex + 1} • Rodada #
+                          {String(record.roundNumber).padStart(2, '0')}
+                        </span>
+
+                        {record.isManual && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-indigo-300/40 bg-indigo-600/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                            <Pin className="h-2.5 w-2.5" />
+                            Manual
+                          </span>
+                        )}
+                      </div>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearActiveSlot(slotIndex)}
+                          title={`Liberar Vaga ${slotIndex + 1}`}
+                          className="rounded-md bg-slate-950/70 p-1 text-slate-300 backdrop-blur-sm transition hover:bg-rose-600 hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <span className="font-mono-code absolute bottom-2 right-3 rounded bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-slate-200 backdrop-blur-sm">
+                      {daysLeft > 0 ? `${daysLeft}d restantes` : 'Prazo encerrado'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <h3 className="truncate text-lg font-extrabold tracking-tight text-white">
+                        {record.gameName}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-300">
+                        Indicado por{' '}
+                        <strong className="text-amber-300">
+                          {record.personName}
+                        </strong>
+                      </p>
+                      <div className="font-mono-code mt-1.5 text-[11px] text-slate-400">
+                        {formatDateBR(record.drawnAt)} → {expiresAt}
+                      </div>
+                    </div>
+
+                    {isAdmin && (
+                      <div className="mt-3.5 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={eligibleSlots.length === 0}
+                          onClick={() => openDrawModalFor(slotIndex)}
+                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-md shadow-amber-500/15 transition hover:from-amber-400 hover:to-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Dices className="h-4 w-4" />
+                          Sortear Vaga {slotIndex + 1}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setManualTargetSlot(slotIndex)}
+                          title="Definir jogo manualmente sem sortear"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-3 py-2 text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+                        >
+                          <Pin className="h-3.5 w-3.5" />
+                          Manual
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Main Content: Lista de Participantes e Jogos (8 cols) + Histórico (4 cols) */}
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left Column: Lista de Participantes e Jogos */}
+          <section className="space-y-4 lg:col-span-8">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gamepad2 className="h-5 w-5 text-violet-400" />
+                <h2 className="text-lg font-bold text-white">
+                  Lista de Participantes e Jogos ({club.slots.length})
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <span className="hidden text-xs text-slate-400 sm:inline">
+                  1 vaga por pessoa • sem limite
+                </span>
+                <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900/90 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeViewMode('list')}
+                    title="Visualização em lista"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      slotsViewMode === 'list'
+                        ? 'bg-violet-500 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                    Lista
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeViewMode('grid')}
+                    title="Visualização em grade"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      slotsViewMode === 'grid'
+                        ? 'bg-violet-500 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    Grade
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Add participant form (Admins) */}
+            {isAdmin && (
+              <form
+                onSubmit={handleAddSlot}
+                className="rounded-2xl border border-violet-500/20 bg-[#10182b] p-4"
+              >
+                <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Adicionar Participante & Jogo
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-12">
+                  <input
+                    type="text"
+                    value={newPerson}
+                    onChange={(e) => setNewPerson(e.target.value)}
+                    placeholder="Nome da pessoa"
+                    required
+                    className="rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-violet-400 sm:col-span-4"
+                  />
+                  <GameAutocompleteInput
+                    value={newGame}
+                    selectedBannerUrl={newGameBanner}
+                    placeholder="Digite o jogo e escolha da lista..."
+                    className="sm:col-span-5"
+                    inputClassName="rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-violet-400"
+                    onChange={(name, banner) => {
+                      setNewGame(name);
+                      if (banner !== undefined) {
+                        setNewGameBanner(banner);
+                      } else {
+                        setNewGameBanner('');
+                      }
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={isAdding}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-400 disabled:opacity-60 sm:col-span-3"
+                  >
+                    {isAdding ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Plus className="h-4 w-4" />
+                    )}
+                    {isAdding ? 'Buscando...' : 'Adicionar'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Slots List / Grid */}
+            {club.slots.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 px-6 py-12 text-center">
+                <Sparkles className="mx-auto h-8 w-8 text-violet-400/70" />
+                <h3 className="mt-3 text-base font-bold text-slate-200">
+                  A lista ainda está vazia
+                </h3>
+                <p className="mt-1 text-sm text-slate-400">
+                  {isAdmin
+                    ? 'Use o formulário acima para inscrever os participantes e seus jogos.'
+                    : 'Aguarde um administrador cadastrar os participantes e jogos do clube.'}
+                </p>
+              </div>
+            ) : (
+              <div
+                className={
+                  slotsViewMode === 'grid'
+                    ? 'grid gap-3 sm:grid-cols-2'
+                    : 'space-y-3'
+                }
+              >
+                {club.slots.map((slot) => {
+                  const eligible = isSlotEligible(slot);
+                  const chance = getSlotChancePercent(slot, club.slots);
+                  const isEmpty = slot.gameName.trim().length === 0;
+                  const isCooldown = slot.weight === 0;
+                  const isEditing = editingSlotId === slot.id;
+                  const isFilling = fillingSlotId === slot.id;
+                  const isGrid = slotsViewMode === 'grid' && !isEditing;
+
+                  return (
+                    <div
+                      key={slot.id}
+                      className={`rounded-2xl border transition ${
+                        isEditing && slotsViewMode === 'grid'
+                          ? 'sm:col-span-2'
+                          : ''
+                      } ${isGrid ? 'flex flex-col overflow-hidden' : 'p-4'} ${
+                        isEmpty
+                          ? 'border-dashed border-amber-500/40 bg-amber-500/[0.04]'
+                          : isCooldown
+                            ? 'border-slate-800 bg-slate-900/50 opacity-85'
+                            : 'border-slate-800 bg-[#10182b]/90 hover:border-slate-700'
+                      }`}
+                    >
+                      {isEditing ? (
+                        <div className="space-y-3">
+                          <div className="grid gap-2.5 sm:grid-cols-12">
+                            <div className="sm:col-span-4">
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                                Pessoa
+                              </label>
+                              <input
+                                type="text"
+                                value={editPerson}
+                                onChange={(e) => setEditPerson(e.target.value)}
+                                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
+                              />
+                            </div>
+                            <div className="sm:col-span-5">
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                                Jogo (vazio = espaço em branco)
+                              </label>
+                              <GameAutocompleteInput
+                                value={editGame}
+                                selectedBannerUrl={editBannerUrl}
+                                placeholder="Digite para buscar ou deixe em branco"
+                                inputClassName="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
+                                onChange={(name, banner) => {
+                                  setEditGame(name);
+                                  if (banner !== undefined) {
+                                    setEditBannerUrl(banner);
+                                  }
+                                }}
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                                Peso
+                              </label>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                value={editWeight}
+                                onChange={(e) => setEditWeight(e.target.value)}
+                                className="font-mono-code w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+                              <ImageIcon className="h-3 w-3" />
+                              URL do Banner (automático ou cole um link)
+                            </label>
+                            <div className="flex gap-2">
+                              <input
+                                type="url"
+                                value={editBannerUrl}
+                                onChange={(e) => setEditBannerUrl(e.target.value)}
+                                placeholder="https://..."
+                                className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-violet-400"
+                              />
+                              <button
+                                type="button"
+                                disabled={fetchingEditBanner || !editGame.trim()}
+                                onClick={handleRefreshEditBanner}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-40"
+                              >
+                                <RefreshCw
+                                  className={`h-3.5 w-3.5 ${fetchingEditBanner ? 'animate-spin' : ''}`}
+                                />
+                                Buscar
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingSlotId(null)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveSlotEdit(slot)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-violet-500 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-violet-400"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Salvar
+                            </button>
+                          </div>
+                        </div>
+                      ) : isGrid ? (
+                        <>
+                          {/* GRADE */}
+                          <div className="relative h-28 w-full overflow-hidden bg-slate-900">
+                            {!isEmpty && slot.bannerUrl ? (
+                              <img
+                                src={slot.bannerUrl}
+                                alt={slot.gameName}
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800/80 to-slate-900 text-slate-600">
+                                <Gamepad2 className="h-7 w-7" />
+                              </div>
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#10182b] via-[#10182b]/25 to-transparent" />
+
+                            <div className="absolute inset-x-2.5 top-2 flex items-center justify-between gap-1.5">
+                              {isCooldown ? (
+                                <span className="rounded-full border border-rose-500/40 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-300 backdrop-blur-sm">
+                                  Pausa (Peso 0)
+                                </span>
+                              ) : isEmpty ? (
+                                <span className="rounded-full border border-amber-500/40 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300 backdrop-blur-sm">
+                                  Aguardando jogo
+                                </span>
+                              ) : (
+                                <span className="rounded-full border border-emerald-500/40 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300 backdrop-blur-sm">
+                                  Elegível
+                                </span>
+                              )}
+
+                              {isAdmin && (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditingSlot(slot)}
+                                    className="rounded-md bg-slate-950/75 p-1.5 text-slate-300 backdrop-blur-sm transition hover:bg-slate-800 hover:text-amber-300"
+                                    title="Editar vaga"
+                                  >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSlot(slot)}
+                                    className="rounded-md bg-slate-950/75 p-1.5 text-slate-300 backdrop-blur-sm transition hover:bg-rose-600 hover:text-white"
+                                    title="Remover vaga"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-1 flex-col justify-between p-3.5">
+                            <div>
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300">
+                                {slot.personName}
+                              </span>
+
+                              {isEmpty ? (
+                                isFilling ? (
+                                  <form
+                                    onSubmit={(e) =>
+                                      handleQuickFillSubmit(e, slot.id)
+                                    }
+                                    className="mt-2 space-y-2"
+                                  >
+                                    <GameAutocompleteInput
+                                      autoFocus
+                                      value={quickGameName}
+                                      selectedBannerUrl={quickGameBanner}
+                                      placeholder={`Buscar jogo de ${slot.personName}...`}
+                                      inputClassName="rounded-lg border border-amber-400/50 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                                      onChange={(name, banner) => {
+                                        setQuickGameName(name);
+                                        if (banner !== undefined) {
+                                          setQuickGameBanner(banner);
+                                        } else {
+                                          setQuickGameBanner('');
+                                        }
+                                      }}
+                                    />
+                                    <div className="flex gap-1.5">
+                                      <button
+                                        type="submit"
+                                        disabled={isQuickFilling}
+                                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+                                      >
+                                        {isQuickFilling && (
+                                          <Loader2 className="h-3 w-3 animate-spin" />
+                                        )}
+                                        Confirmar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setFillingSlotId(null);
+                                          setQuickGameName('');
+                                        }}
+                                        className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </div>
+                                  </form>
+                                ) : (
+                                  <div className="mt-1.5 space-y-2">
+                                    <p className="text-xs italic text-slate-400">
+                                      [ Espaço em branco ]
+                                    </p>
+                                    {isAdmin && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingSlotId(null);
+                                          setFillingSlotId(slot.id);
+                                          setQuickGameName('');
+                                          setQuickGameBanner('');
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25"
+                                      >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        Preencher jogo
+                                      </button>
+                                    )}
+                                  </div>
+                                )
+                              ) : (
+                                <h3 className="mt-0.5 truncate text-sm font-bold text-white">
+                                  {slot.gameName}
+                                </h3>
+                              )}
+                            </div>
+
+                            <div className="mt-3">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-mono-code inline-flex items-center gap-1 font-bold text-amber-300">
+                                  <Scale className="h-3 w-3 text-amber-400" />
+                                  Peso {formatWeight(slot.weight)}
+                                </span>
+                                <span className="font-mono-code font-semibold text-slate-400">
+                                  {eligible ? `${chance.toFixed(1)}%` : '0%'}
+                                </span>
+                              </div>
+                              {eligible && (
+                                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                                  <div
+                                    className="h-full rounded-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-500"
+                                    style={{ width: `${Math.max(chance, 2)}%` }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {/* LISTA */}
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex min-w-0 flex-1 items-start gap-3">
+                              {!isEmpty && (
+                                <div className="h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-slate-900 ring-1 ring-white/10 sm:h-16 sm:w-28">
+                                  {slot.bannerUrl ? (
+                                    <img
+                                      src={slot.bannerUrl}
+                                      alt={slot.gameName}
+                                      loading="lazy"
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-full w-full items-center justify-center text-slate-600">
+                                      <Gamepad2 className="h-5 w-5" />
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-bold uppercase tracking-wider text-violet-300">
+                                    {slot.personName}
+                                  </span>
+
+                                  {isCooldown && (
+                                    <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-300">
+                                      Pausa (Peso 0)
+                                    </span>
+                                  )}
+                                  {!isCooldown && isEmpty && (
+                                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+                                      Aguardando novo jogo
+                                    </span>
+                                  )}
+                                  {eligible && (
+                                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300">
+                                      Elegível
+                                    </span>
+                                  )}
+                                </div>
+
+                                {isEmpty ? (
+                                  isFilling ? (
+                                    <form
+                                      onSubmit={(e) =>
+                                        handleQuickFillSubmit(e, slot.id)
+                                      }
+                                      className="mt-2 flex flex-wrap gap-2"
+                                    >
+                                      <GameAutocompleteInput
+                                        autoFocus
+                                        value={quickGameName}
+                                        selectedBannerUrl={quickGameBanner}
+                                        placeholder={`Buscar novo jogo de ${slot.personName}...`}
+                                        className="min-w-[200px] flex-1"
+                                        inputClassName="rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none"
+                                        onChange={(name, banner) => {
+                                          setQuickGameName(name);
+                                          if (banner !== undefined) {
+                                            setQuickGameBanner(banner);
+                                          } else {
+                                            setQuickGameBanner('');
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="submit"
+                                        disabled={isQuickFilling}
+                                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+                                      >
+                                        {isQuickFilling && (
+                                          <Loader2 className="h-3 w-3 animate-spin" />
+                                        )}
+                                        Confirmar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setFillingSlotId(null);
+                                          setQuickGameName('');
+                                        }}
+                                        className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </form>
+                                  ) : (
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                                      <span className="text-sm italic text-slate-400">
+                                        [ Espaço em branco — preencher com novo jogo ]
+                                      </span>
+                                      {isAdmin && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingSlotId(null);
+                                            setFillingSlotId(slot.id);
+                                            setQuickGameName('');
+                                            setQuickGameBanner('');
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25"
+                                        >
+                                          <Plus className="h-3.5 w-3.5" />
+                                          Preencher jogo
+                                        </button>
+                                      )}
+                                    </div>
+                                  )
+                                ) : (
+                                  <h3 className="mt-1 truncate text-base font-bold text-white">
+                                    {slot.gameName}
+                                  </h3>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <div className="text-right">
+                                <div className="font-mono-code inline-flex items-center gap-1 rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs font-bold text-amber-300">
+                                  <Scale className="h-3 w-3 text-amber-400" />
+                                  Peso {formatWeight(slot.weight)}
+                                </div>
+                                <div className="font-mono-code mt-1 text-[11px] font-semibold text-slate-400">
+                                  {eligible
+                                    ? `${chance.toFixed(1)}% de chance`
+                                    : '0% neste sorteio'}
+                                </div>
+                              </div>
+
+                              {isAdmin && (
+                                <div className="flex items-center gap-1 pl-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditingSlot(slot)}
+                                    className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-amber-300"
+                                    title="Editar vaga"
+                                  >
+                                    <Edit3 className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSlot(slot)}
+                                    className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400"
+                                    title="Remover vaga"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {eligible && (
+                            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-500"
+                                style={{ width: `${Math.max(chance, 2)}%` }}
+                              />
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Compact Rules Legend */}
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/40 p-4 text-xs text-slate-400">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-200">
+                  Como funcionam os pesos
+                </p>
+                <p>
+                  Cada vaga começa com{' '}
+                  <strong className="text-slate-200">peso 1</strong>. A cada
+                  sorteio em que o jogo não vence, o peso aumenta em{' '}
+                  <strong className="text-amber-300">
+                    +{club.settings.weightStep === 0.5 ? '0,5' : '1'}
+                  </strong>
+                  . Quando sorteado, o jogo sai da lista deixando um espaço em
+                  branco e o participante fica com{' '}
+                  <strong className="text-rose-300">peso 0</strong> na rodada
+                  seguinte (sem vitórias consecutivas). Depois dessa pausa, o
+                  peso volta para{' '}
+                  <strong className="text-emerald-300">1</strong> e continua
+                  crescendo normalmente.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Right Column: Histórico (4 cols) */}
+          <section className="space-y-3 lg:col-span-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <History className="h-5 w-5 text-violet-400" />
+                <h2 className="text-base font-bold text-white">
+                  Histórico ({club.history.length})
+                </h2>
+              </div>
+              <span className="text-[11px] text-slate-400">Jogos sorteados</span>
+            </div>
+
+            {club.history.length === 0 ? (
+              <div className="rounded-2xl border border-slate-800 bg-[#10182b]/60 px-5 py-8 text-center">
+                <Calendar className="mx-auto h-6 w-6 text-slate-600" />
+                <p className="mt-2 text-xs font-medium text-slate-400">
+                  Nenhum jogo no histórico ainda.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {club.history.map((item) => {
+                  const activeIdx = activeSlotByRecordId.get(item.id);
+                  const reviewStats = getReviewStats(item.reviews);
+                  const duration = item.durationDays ?? defaultDurationDays;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-slate-800 bg-[#10182b]/90 p-3 transition hover:border-slate-700"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="font-mono-code shrink-0 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-bold text-violet-300 ring-1 ring-violet-500/25">
+                            Rodada #{String(item.roundNumber).padStart(2, '0')}
+                          </span>
+                          {activeIdx !== undefined && (
+                            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300">
+                              Vaga {activeIdx + 1}
+                            </span>
+                          )}
+                          {item.isManual && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-300">
+                              <Pin className="h-2.5 w-2.5" />
+                              Manual
+                            </span>
+                          )}
+                        </div>
+
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDeleteHistoryItem(item.id, item.gameName)
+                            }
+                            className="shrink-0 rounded p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
+                            title="Remover do histórico"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                          {item.bannerUrl && (
+                            <img
+                              src={item.bannerUrl}
+                              alt={item.gameName}
+                              loading="lazy"
+                              className="h-10 w-18 shrink-0 rounded-md object-cover ring-1 ring-white/10"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <h3 className="truncate text-sm font-bold text-white">
+                              {item.gameName}
+                            </h3>
+                            <p className="truncate text-[11px] text-slate-400">
+                              Por{' '}
+                              <strong className="text-slate-200">
+                                {item.personName}
+                              </strong>
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setReviewRecordId(item.id)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/20"
+                        >
+                          <MessageSquareText className="h-3.5 w-3.5" />
+                          <span>
+                            Reviews
+                            {reviewStats.count > 0
+                              ? ` (${reviewStats.count})`
+                              : ''}
+                          </span>
+                        </button>
+                      </div>
+
+                      {(reviewStats.avgRating !== null ||
+                        reviewStats.avgHours !== null) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                          {reviewStats.avgRating !== null && (
+                            <span className="font-mono-code inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 font-bold text-amber-300">
+                              <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                              {formatRating(reviewStats.avgRating)}/10
+                            </span>
+                          )}
+                          {reviewStats.avgHours !== null && (
+                            <span className="font-mono-code inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-2 py-0.5 font-semibold text-sky-300">
+                              <Clock className="h-3 w-3" />
+                              Média {formatHours(reviewStats.avgHours)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
+                        <span className="font-mono-code inline-flex items-center gap-1 whitespace-nowrap text-slate-400">
+                          <Calendar className="h-3 w-3 shrink-0 text-violet-400/80" />
+                          {formatDateBR(item.drawnAt)} →{' '}
+                          {formatExpirationDateBR(item.drawnAt, duration)}
+                        </span>
+                        <span className="font-mono-code whitespace-nowrap text-[10px] text-slate-500">
+                          {item.isManual
+                            ? 'Escolha manual'
+                            : `Peso ${formatWeight(item.weightAtDraw)} (${item.chancePercent}%)`}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+
+      {/* Modals */}
+      {showInviteModal && (
+        <InviteModal
+          club={club}
+          isAdmin={isAdmin}
+          onRegenerateCode={handleRegenerateInvite}
+          onClose={() => setShowInviteModal(false)}
+        />
+      )}
+
+      {showSettingsModal && isAdmin && (
+        <ClubSettingsModal
+          club={club}
+          currentUserId={currentUser.uid}
+          onSaveClub={persistClub}
+          onDeleteClub={handleDeleteClub}
+          onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+
+      {showDrawModal && isAdmin && (
+        <DrawModal
+          club={club}
+          initialTargetSlot={drawTargetSlot}
+          onCommitDraw={persistClub}
+          onClose={() => {
+            setShowDrawModal(false);
+            setDrawTargetSlot(null);
+          }}
+        />
+      )}
+
+      {manualTargetSlot !== null && isAdmin && (
+        <ManualGameModal
+          club={club}
+          targetSlot={manualTargetSlot}
+          onCommitManual={persistClub}
+          onClose={() => setManualTargetSlot(null)}
+        />
+      )}
+
+      {activeReviewRecord && (
+        <ReviewModal
+          record={activeReviewRecord}
+          defaultDurationDays={defaultDurationDays}
+          currentUser={currentUser}
+          participantNames={participantNames}
+          isAdmin={isAdmin}
+          onAddReview={handleAddReview}
+          onDeleteReview={handleDeleteReview}
+          onClose={() => setReviewRecordId(null)}
+        />
+      )}
+    </div>
+  );
+}
