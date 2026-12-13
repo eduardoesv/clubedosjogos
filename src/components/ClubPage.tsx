@@ -99,6 +99,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
 
   // Add participant form
   const [newPerson, setNewPerson] = useState('');
+  const [newMemberUid, setNewMemberUid] = useState<string>('');
   const [newGame, setNewGame] = useState('');
   const [newGameBanner, setNewGameBanner] = useState('');
   const [newGameMeta, setNewGameMeta] = useState<GameMetadata | undefined>(
@@ -286,6 +287,35 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
     [reviewRecordId, club.history]
   );
 
+  const clubMembersList = useMemo(
+    () =>
+      club.memberIds
+        .map((uid) => club.members[uid])
+        .filter(Boolean)
+        .sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    [club.memberIds, club.members]
+  );
+
+  const slotsMemberUids = useMemo(
+    () => new Set(club.slots.map((s) => s.memberUid).filter(Boolean)),
+    [club.slots]
+  );
+
+  const slotsPersonNamesLower = useMemo(
+    () => new Set(club.slots.map((s) => s.personName.trim().toLowerCase())),
+    [club.slots]
+  );
+
+  const availableGoogleMembers = useMemo(
+    () =>
+      clubMembersList.filter(
+        (m) =>
+          !slotsMemberUids.has(m.uid) &&
+          !slotsPersonNamesLower.has(m.displayName.trim().toLowerCase())
+      ),
+    [clubMembersList, slotsMemberUids, slotsPersonNamesLower]
+  );
+
   const participantNames = useMemo(
     () =>
       Array.from(
@@ -347,9 +377,20 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
         if (!gameMeta && details.meta) gameMeta = details.meta;
       }
       const latest = clubRef.current;
+      const matchedMember =
+        (newMemberUid ? latest.members[newMemberUid] : undefined) ??
+        clubMembersList.find(
+          (m) =>
+            m.displayName.trim().toLowerCase() === personTrim.toLowerCase()
+        );
+
       const slot: MemberSlot = {
         id: crypto.randomUUID(),
         personName: personTrim,
+        ...(matchedMember ? { memberUid: matchedMember.uid } : {}),
+        ...(matchedMember?.photoURL
+          ? { memberPhotoURL: matchedMember.photoURL }
+          : {}),
         gameName: gameTrim,
         ...(bannerUrl ? { bannerUrl } : {}),
         ...(gameMeta ? { gameMeta } : {}),
@@ -362,6 +403,7 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
         slots: [...latest.slots, slot],
       });
       setNewPerson('');
+      setNewMemberUid('');
       setNewGame('');
       setNewGameBanner('');
       setNewGameMeta(undefined);
@@ -953,19 +995,79 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
                 onSubmit={handleAddSlot}
                 className="rounded-2xl border border-violet-500/20 bg-[#10182b] p-4"
               >
-                <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Adicionar Participante & Jogo
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Adicionar Participante & Jogo
+                  </div>
+                  {availableGoogleMembers.length > 0 && (
+                    <span className="text-[11px] text-slate-400">
+                      Clique em um membro do clube ou digite um nome
+                    </span>
+                  )}
                 </div>
+
+                {/* Membros do clube (Google) ainda sem vaga na lista */}
+                {availableGoogleMembers.length > 0 && (
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {availableGoogleMembers.map((member) => {
+                      const selected = newMemberUid === member.uid;
+                      return (
+                        <button
+                          key={member.uid}
+                          type="button"
+                          onClick={() => {
+                            setNewMemberUid(member.uid);
+                            setNewPerson(member.displayName);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-3 text-xs font-semibold transition ${
+                            selected
+                              ? 'border-violet-400 bg-violet-500/25 text-white ring-1 ring-violet-400/50'
+                              : 'border-slate-700 bg-slate-900/80 text-slate-300 hover:border-violet-400/50 hover:text-white'
+                          }`}
+                        >
+                          {member.photoURL ? (
+                            <img
+                              src={member.photoURL}
+                              alt={member.displayName}
+                              className="h-5 w-5 rounded-full object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-violet-500/30 text-[10px] font-bold text-violet-200">
+                              {member.displayName.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                          <span>{member.displayName}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div className="grid gap-2.5 sm:grid-cols-12">
                   <input
                     type="text"
+                    list="club-google-members"
                     value={newPerson}
-                    onChange={(e) => setNewPerson(e.target.value)}
-                    placeholder="Nome da pessoa"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewPerson(val);
+                      const exact = clubMembersList.find(
+                        (m) =>
+                          m.displayName.trim().toLowerCase() ===
+                          val.trim().toLowerCase()
+                      );
+                      setNewMemberUid(exact ? exact.uid : '');
+                    }}
+                    placeholder="Escolha um membro ou digite o nome"
                     required
                     className="rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-violet-400 sm:col-span-4"
                   />
+                  <datalist id="club-google-members">
+                    {clubMembersList.map((m) => (
+                      <option key={m.uid} value={m.displayName} />
+                    ))}
+                  </datalist>
                   <GameAutocompleteInput
                     value={newGame}
                     selectedBannerUrl={newGameBanner}
@@ -1196,9 +1298,18 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
 
                           <div className="flex flex-1 flex-col justify-between p-3">
                             <div>
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300">
-                                {slot.personName}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {slot.memberPhotoURL && (
+                                  <img
+                                    src={slot.memberPhotoURL}
+                                    alt={slot.personName}
+                                    className="h-4 w-4 rounded-full object-cover ring-1 ring-white/15"
+                                  />
+                                )}
+                                <span className="truncate text-[11px] font-bold uppercase tracking-wider text-violet-300">
+                                  {slot.personName}
+                                </span>
+                              </div>
 
                               {isEmpty ? (
                                 isFilling ? (
@@ -1331,6 +1442,13 @@ export function ClubPage({ club, currentUser, onBack }: ClubPageProps) {
 
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
+                                  {slot.memberPhotoURL && (
+                                    <img
+                                      src={slot.memberPhotoURL}
+                                      alt={slot.personName}
+                                      className="h-5 w-5 rounded-full object-cover ring-1 ring-white/15"
+                                    />
+                                  )}
                                   <span className="text-xs font-bold uppercase tracking-wider text-violet-300">
                                     {slot.personName}
                                   </span>

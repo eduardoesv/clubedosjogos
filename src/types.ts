@@ -68,6 +68,8 @@ export interface GameMetadata {
 export interface MemberSlot {
   id: string;
   personName: string;
+  memberUid?: string; // UID do membro Google vinculado a esta vaga (opcional)
+  memberPhotoURL?: string;
   gameName: string; // vazio ("") quando sorteado e aguardando novo jogo
   bannerUrl?: string;
   gameMeta?: GameMetadata;
